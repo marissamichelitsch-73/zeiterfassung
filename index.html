@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f6feb">
+  <title>Zeiterfassung</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Zeiterfassung">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="title-block">
+      <h1>Zeiterfassung</h1>
+      <div class="week-nav">
+        <button id="prevWeek" title="Vorige Woche">&#9664;</button>
+        <span id="weekLabel"></span>
+        <button id="nextWeek" title="Nächste Woche">&#9654;</button>
+        <button id="todayBtn">Heute</button>
+      </div>
+      <div class="toolbar">
+        <label>Wochenstunden
+          <input type="number" id="weeklyHours" min="0" max="80" step="0.5">
+        </label>
+        <button id="settingsBtn">Standard-Arbeitszeiten…</button>
+        <button id="applyStdBtn" title="Standardzeiten in leere Tage dieser Woche eintragen">Standard übernehmen</button>
+        <button id="clearWeekBtn" title="Alle Einträge und Kommentare dieser Woche löschen">Woche leeren</button>
+        <button id="saveBtn" class="primary">Speichern</button>
+        <button id="storageBtn" title="Speicherort wählen (Gerät, PC-Server, OneDrive), Export/Import"></button>
+        <button id="printWeekBtn" title="Angezeigte Woche drucken">Drucken Woche</button>
+        <button id="printMonthBtn" title="Monat der angezeigten Woche drucken">Drucken Monat</button>
+        <span id="status"></span>
+      </div>
+    </div>
+    <div class="photo" id="photo" title="Klicken, um eigenes Bild zu wählen">
+      <img id="photoImg" alt="" hidden>
+      <span id="photoPlaceholder">Bild<br>hinzufügen</span>
+      <input type="file" id="photoInput" accept="image/*" hidden>
+      <button id="photoRemove" class="photo-remove" title="Bild entfernen" hidden>&times;</button>
+    </div>
+  </header>
+
+  <main>
+    <table class="week">
+      <thead>
+        <tr>
+          <th>Tag</th><th>Datum</th><th>Von</th><th>Bis</th><th>Urlaub</th>
+          <th>Soll</th><th>Ist</th><th>Differenz</th><th>Kommentar</th>
+        </tr>
+      </thead>
+      <tbody id="weekBody"></tbody>
+      <tfoot>
+        <tr class="summary">
+          <td colspan="5">Summe Woche</td>
+          <td id="sumSoll"></td><td id="sumIst"></td><td id="sumDiff"></td>
+          <td id="sumNote"></td>
+        </tr>
+        <tr class="balance">
+          <td colspan="5">Überstunden-Saldo</td>
+          <td colspan="2" title="Anfangs-Übertrag + alle Vorwochen (ab der Woche des ersten Eintrags) inkl. Korrekturen">Übertrag <span id="balPrev"></span></td>
+          <td title="Saldo nach dieser Woche inkl. Korrektur">Saldo <span id="balNow"></span></td>
+          <td class="corr">
+            <label>Korrektur diese Woche (h)
+              <input type="number" id="weekCorr" step="0.25" placeholder="z. B. -8">
+            </label>
+            <span class="hint">negativ = Auszahlung/Zeitausgleich</span>
+          </td>
+        </tr>
+      </tfoot>
+    </table>
+    <p class="legend">
+      <span class="chip workday"></span> Mo–Fr
+      <span class="chip weekend"></span> Sa–So
+      <span class="chip holiday"></span> Feiertag (Soll = 0)
+      <span class="chip vacation"></span> Urlaub (Tages-Soll)
+    </p>
+  </main>
+
+  <dialog id="settingsDlg">
+    <form method="dialog" id="settingsForm">
+      <h2>Standard-Normalarbeitszeiten</h2>
+      <div class="dlg-row">
+        <label>Wochenstunden <input type="number" id="dlgWeekly" min="0" max="80" step="0.5"></label>
+        <span class="hint">Sollstunden werden immer gleichmäßig auf Mo–Fr verteilt.<br>
+          Standardzeiten: Arbeitstage anhaken – die Wochenstunden werden darauf verteilt (danach frei änderbar).</span>
+      </div>
+      <div class="dlg-row">
+        <label>Beginn <input type="time" id="dlgStart"></label>
+        <button type="button" id="dlgGenerate">Stunden auf Arbeitstage verteilen</button>
+        <button type="button" id="dlgClearStd">Standardzeiten leeren</button>
+      </div>
+      <table class="std">
+        <thead><tr><th>Arbeitstag</th><th>Tag</th><th>Soll</th><th>Von</th><th>Bis</th><th>Stunden</th></tr></thead>
+        <tbody id="dlgStdBody"></tbody>
+        <tfoot><tr><td colspan="5">Summe Standardzeiten</td><td id="dlgStdSum"></td></tr></tfoot>
+      </table>
+      <div class="dlg-row">
+        <label>Anfangs-Übertrag Überstunden (h)
+          <input type="number" id="dlgCarry" step="0.25">
+        </label>
+        <span class="hint">z. B. Saldo aus bisheriger Zeiterfassung</span>
+      </div>
+      <div class="dlg-actions">
+        <button value="cancel" formnovalidate>Abbrechen</button>
+        <button id="dlgOk" value="ok" class="primary">Übernehmen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="printArea"></div>
+
+  <dialog id="storageDlg">
+    <form method="dialog">
+      <h2>Speicherort</h2>
+      <label class="st-opt"><input type="radio" name="stMode" value="local">
+        <span><b>Nur dieses Gerät</b><br><span class="hint">Daten bleiben im Browser dieses Geräts.</span></span></label>
+      <label class="st-opt" id="stServerOpt"><input type="radio" name="stMode" value="server">
+        <span><b>PC-Server</b><br><span class="hint">Datei zeiterfassung.json neben server.py (nur wenn über start.bat gestartet).</span></span></label>
+      <label class="st-opt"><input type="radio" name="stMode" value="onedrive">
+        <span><b>OneDrive</b><br><span class="hint">Synchron auf PC, Tablet und Handy. Eine lokale Kopie bleibt für offline erhalten.</span></span></label>
+
+      <fieldset id="stOneDrive" class="st-od">
+        <label>Client-ID (App-Registrierung)
+          <input type="text" id="stClientId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellcheck="false"></label>
+        <div class="hint">Umleitungs-URI für die Registrierung: <code id="stRedirect"></code><br>
+          Datei in OneDrive: <code id="stFile"></code></div>
+        <div class="dlg-row">
+          <span id="stAccount"></span>
+          <button type="button" id="stLogin" class="primary">Bei Microsoft anmelden</button>
+          <button type="button" id="stLogout">Abmelden</button>
+        </div>
+        <div id="stError" class="minus"></div>
+      </fieldset>
+
+      <div class="dlg-row">
+        <button type="button" id="stExport">JSON exportieren</button>
+        <button type="button" id="stImport">JSON importieren</button>
+        <input type="file" id="stImportFile" accept="application/json,.json" hidden>
+      </div>
+      <div class="dlg-actions">
+        <button value="cancel" formnovalidate>Abbrechen</button>
+        <button value="ok" class="primary">Übernehmen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="config.js"></script>
+  <script src="vendor/msal-browser.min.js"></script>
+  <script src="storage.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
