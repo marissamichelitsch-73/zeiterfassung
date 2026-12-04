@@ -1,5 +1,5 @@
-// Service Worker: App-Dateien offline verfügbar machen (Netzwerk zuerst, sonst Cache).
-const CACHE = "zeiterfassung-v1";
+﻿// Service Worker: App-Dateien offline verfÃ¼gbar machen (Netzwerk zuerst, sonst Cache).
+const CACHE = "zeiterfassung-v2";
 const ASSETS = [
   "./", "index.html", "style.css", "app.js", "storage.js", "config.js",
   "vendor/msal-browser.min.js", "manifest.json",

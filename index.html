@@ -120,8 +120,26 @@
         <span><b>Nur dieses Gerät</b><br><span class="hint">Daten bleiben im Browser dieses Geräts.</span></span></label>
       <label class="st-opt" id="stServerOpt"><input type="radio" name="stMode" value="server">
         <span><b>PC-Server</b><br><span class="hint">Datei zeiterfassung.json neben server.py (nur wenn über start.bat gestartet).</span></span></label>
+      <label class="st-opt"><input type="radio" name="stMode" value="github">
+        <span><b>GitHub</b><br><span class="hint">Synchron auf PC, Tablet und Handy über ein privates GitHub-Repository. Eine lokale Kopie bleibt für offline erhalten.</span></span></label>
+
+      <fieldset id="stGitHub" class="st-od">
+        <label>Repository (benutzer/name)
+          <input type="text" id="stGhRepo" placeholder="benutzer/zeiterfassung-daten" spellcheck="false"></label>
+        <label>Zugriffs-Token
+          <input type="password" id="stGhToken" placeholder="github_pat_…" spellcheck="false" autocomplete="off"></label>
+        <div class="hint">Token einmalig auf
+          <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → Fine-grained token</a>
+          erstellen: nur dieses Repository, Berechtigung <b>Contents: Read and write</b>.
+          Das Token bleibt nur auf diesem Gerät gespeichert. Datei: <code id="stGhFile"></code></div>
+        <div class="dlg-row">
+          <button type="button" id="stGhTest">Verbindung testen</button>
+          <span id="stGhResult"></span>
+        </div>
+      </fieldset>
+
       <label class="st-opt"><input type="radio" name="stMode" value="onedrive">
-        <span><b>OneDrive</b><br><span class="hint">Synchron auf PC, Tablet und Handy. Eine lokale Kopie bleibt für offline erhalten.</span></span></label>
+        <span><b>OneDrive</b><br><span class="hint">Synchron über OneDrive (benötigt eine App-Registrierung bei Microsoft).</span></span></label>
 
       <fieldset id="stOneDrive" class="st-od">
         <label>Client-ID (App-Registrierung)

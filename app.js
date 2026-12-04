@@ -551,8 +551,8 @@ function closePrintView() {
 function updateStorageLabel() {
   const s = Store.status();
   let txt = "☁ " + s.label;
-  if (s.mode === "onedrive") txt += s.account ? "" : " (abgemeldet)";
-  if (s.mode === "onedrive" && s.pending) txt += " ⟳";
+  if (s.cloud && !s.ready) txt += " (nicht verbunden)";
+  if (s.cloud && s.pending) txt += " ⟳";
   $("storageBtn").textContent = txt;
 }
 function openStorage() {
@@ -567,6 +567,11 @@ function openStorage() {
   $("stLogin").hidden = !!s.account;
   $("stLogout").hidden = !s.account;
   $("stError").textContent = s.msalError;
+  $("stGhRepo").value = s.ghRepo;
+  $("stGhToken").value = "";
+  $("stGhToken").placeholder = s.hasGhToken ? "•••••• (gespeichert – leer lassen zum Beibehalten)" : "github_pat_…";
+  $("stGhFile").textContent = s.ghFile;
+  $("stGhResult").textContent = "";
   updateStorageView();
   $("storageDlg").returnValue = "";
   $("storageDlg").showModal();
@@ -574,11 +579,30 @@ function openStorage() {
 function updateStorageView() {
   const m = document.querySelector('input[name="stMode"]:checked')?.value;
   $("stOneDrive").hidden = m !== "onedrive";
+  $("stGitHub").hidden = m !== "github";
+}
+function applyGitHubFields() {
+  const tok = $("stGhToken").value;
+  Store.setGitHub($("stGhRepo").value, tok.trim() ? tok : undefined);
+}
+async function testGitHub() {
+  applyGitHubFields();
+  const el = $("stGhResult");
+  el.className = ""; el.textContent = "Prüfe…";
+  try {
+    el.textContent = await Store.testGitHub();
+    el.className = el.textContent.includes("ACHTUNG") ? "minus" : "plus";
+  } catch (e) { el.textContent = e.message; el.className = "minus"; }
 }
 async function applyStorageMode() {
   const m = document.querySelector('input[name="stMode"]:checked')?.value;
   Store.setClientId($("stClientId").value);
-  if (!m || m === Store.status().mode) return;
+  const before = Store.status();
+  applyGitHubFields();
+  const ghChanged = m === "github" && before.mode === "github" &&
+    (!before.ready || $("stGhRepo").value.trim() !== before.ghRepo);
+  if (!m || (m === before.mode && !ghChanged)) return;
+  if (ghChanged) Store.setMode("local");
   Store.setMode(m, data);
   setStatus("Speicherort: " + Store.LABELS[m] + " – lade…");
   const res = await loadData();
@@ -629,6 +653,7 @@ async function init() {
   document.querySelectorAll('input[name="stMode"]').forEach((r) => { r.onchange = updateStorageView; });
   $("stLogin").onclick = oneDriveLogin;
   $("stLogout").onclick = () => Store.logout();
+  $("stGhTest").onclick = testGitHub;
   $("stExport").onclick = exportJson;
   $("stImport").onclick = () => $("stImportFile").click();
   $("stImportFile").onchange = (e) => { importJson(e.target.files[0]); e.target.value = ""; $("storageDlg").close(); };
@@ -636,7 +661,7 @@ async function init() {
     if ($("storageDlg").returnValue === "ok") applyStorageMode();
   });
   window.addEventListener("online", () => {
-    if (!dirty && Store.status().mode === "onedrive" && Store.status().pending) saveData();
+    if (!dirty && Store.status().cloud && Store.status().pending) saveData();
   });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
