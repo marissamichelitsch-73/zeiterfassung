@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 
 const DAY_NAMES = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 
@@ -153,10 +153,12 @@ function normalizeData(d) {
   return base;
 }
 
+let lastLoadWarn = false;
 async function loadData() {
   try {
     const res = await Store.load();
     data = normalizeData(res.data);
+    lastLoadWarn = !!res.warn;
     return res;
   } catch (e) {
     data = normalizeData(null);
@@ -164,7 +166,11 @@ async function loadData() {
   }
 }
 
-async function saveData() {
+async function saveData(fromClick = false) {
+  // Google-Popup muss direkt im Klick geöffnet werden – daher vor jedem await
+  if (fromClick === true && Store.needsConnect()) {
+    try { await Store.connectGoogle(); } catch (e) { setStatus(e.message, true); }
+  }
   setStatus("Speichere…");
   try {
     const res = await Store.save(data);
@@ -558,51 +564,44 @@ function updateStorageLabel() {
 function openStorage() {
   const s = Store.status();
   document.querySelectorAll('input[name="stMode"]').forEach((r) => { r.checked = r.value === s.mode; });
-  $("stServerOpt").classList.toggle("disabled", !s.serverAvailable);
-  $("stServerOpt").querySelector("input").disabled = !s.serverAvailable && s.mode !== "server";
-  $("stClientId").value = s.clientId;
-  $("stRedirect").textContent = s.redirectUri;
-  $("stFile").textContent = s.file;
-  $("stAccount").textContent = s.account ? `Angemeldet als ${s.account}` : "Nicht angemeldet";
-  $("stLogin").hidden = !!s.account;
-  $("stLogout").hidden = !s.account;
-  $("stError").textContent = s.msalError;
-  $("stGhRepo").value = s.ghRepo;
-  $("stGhToken").value = "";
-  $("stGhToken").placeholder = s.hasGhToken ? "•••••• (gespeichert – leer lassen zum Beibehalten)" : "github_pat_…";
-  $("stGhFile").textContent = s.ghFile;
-  $("stGhResult").textContent = "";
+  const gdOff = !s.gdConfigured && s.mode !== "gdrive";
+  $("stGdOpt").classList.toggle("disabled", gdOff);
+  $("stGdOpt").querySelector("input").disabled = gdOff;
+  $("stGdError").textContent = s.gdConfigured ? "" : "Google Drive ist in dieser Installation noch nicht eingerichtet.";
+  updateGoogleView();
   updateStorageView();
   $("storageDlg").returnValue = "";
   $("storageDlg").showModal();
+  Store.loadGis();
+}
+function updateGoogleView() {
+  const s = Store.status();
+  $("stGdFile").textContent = s.gdFile;
+  $("stGdAccount").textContent = s.gdReady ? `Angemeldet als ${s.gdUser}` :
+    s.gdUser ? `Abgelaufen – ${s.gdUser}` : "Nicht angemeldet";
+  $("stGdLogin").hidden = s.gdReady;
+  $("stGdLogout").hidden = !s.gdUser;
 }
 function updateStorageView() {
   const m = document.querySelector('input[name="stMode"]:checked')?.value;
-  $("stOneDrive").hidden = m !== "onedrive";
-  $("stGitHub").hidden = m !== "github";
+  $("stGDrive").hidden = m !== "gdrive";
 }
-function applyGitHubFields() {
-  const tok = $("stGhToken").value;
-  Store.setGitHub($("stGhRepo").value, tok.trim() ? tok : undefined);
+function googleLogin() {
+  $("stGdError").textContent = "";
+  Store.connectGoogle()
+    .then(updateGoogleView)
+    .catch((e) => { $("stGdError").textContent = e.message; });
 }
-async function testGitHub() {
-  applyGitHubFields();
-  const el = $("stGhResult");
-  el.className = ""; el.textContent = "Prüfe…";
-  try {
-    el.textContent = await Store.testGitHub();
-    el.className = el.textContent.includes("ACHTUNG") ? "minus" : "plus";
-  } catch (e) { el.textContent = e.message; el.className = "minus"; }
+function googleLogout() {
+  Store.logoutGoogle();
+  updateGoogleView();
+  updateStorageLabel();
 }
 async function applyStorageMode() {
   const m = document.querySelector('input[name="stMode"]:checked')?.value;
-  Store.setClientId($("stClientId").value);
   const before = Store.status();
-  applyGitHubFields();
-  const ghChanged = m === "github" && before.mode === "github" &&
-    (!before.ready || $("stGhRepo").value.trim() !== before.ghRepo);
-  if (!m || (m === before.mode && !ghChanged)) return;
-  if (ghChanged) Store.setMode("local");
+  // Gleicher Modus: nur neu laden, wenn Google Drive beim letzten Laden nicht verbunden war
+  if (!m || (m === before.mode && !(before.cloud && before.ready && lastLoadWarn))) return;
   Store.setMode(m, data);
   setStatus("Speicherort: " + Store.LABELS[m] + " – lade…");
   const res = await loadData();
@@ -610,14 +609,7 @@ async function applyStorageMode() {
   dirty = false;
   setStatus(res.info, !!res.warn);
   updateStorageLabel();
-}
-async function oneDriveLogin() {
-  Store.setClientId($("stClientId").value);
-  if (!$("stClientId").value.trim()) { $("stError").textContent = "Bitte zuerst die Client-ID eintragen."; return; }
-  Store.setMode("onedrive", data);
-  try { await Store.login(data); } catch (e) { $("stError").textContent = e.message; }
-}
-function exportJson() {
+}function exportJson() {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -651,9 +643,8 @@ async function init() {
 
   $("storageBtn").onclick = openStorage;
   document.querySelectorAll('input[name="stMode"]').forEach((r) => { r.onchange = updateStorageView; });
-  $("stLogin").onclick = oneDriveLogin;
-  $("stLogout").onclick = () => Store.logout();
-  $("stGhTest").onclick = testGitHub;
+  $("stGdLogin").onclick = googleLogin;
+  $("stGdLogout").onclick = googleLogout;
   $("stExport").onclick = exportJson;
   $("stImport").onclick = () => $("stImportFile").click();
   $("stImportFile").onchange = (e) => { importJson(e.target.files[0]); e.target.value = ""; $("storageDlg").close(); };
@@ -668,7 +659,7 @@ async function init() {
   $("prevWeek").onclick = () => { weekStart = addDays(weekStart, -7); render(); };
   $("nextWeek").onclick = () => { weekStart = addDays(weekStart, 7); render(); };
   $("todayBtn").onclick = () => { weekStart = mondayOf(new Date()); render(); };
-  $("saveBtn").onclick = saveData;
+  $("saveBtn").onclick = () => saveData(true);
   $("applyStdBtn").onclick = applyStandardToWeek;
   $("clearWeekBtn").onclick = clearWeek;
   $("printWeekBtn").onclick = () => printView("week");

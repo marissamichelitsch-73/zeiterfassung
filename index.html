@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="de">
 <head>
   <meta charset="UTF-8">
@@ -30,7 +30,7 @@
         <button id="applyStdBtn" title="Standardzeiten in leere Tage dieser Woche eintragen">Standard übernehmen</button>
         <button id="clearWeekBtn" title="Alle Einträge und Kommentare dieser Woche löschen">Woche leeren</button>
         <button id="saveBtn" class="primary">Speichern</button>
-        <button id="storageBtn" title="Speicherort wählen (Gerät, PC-Server, OneDrive), Export/Import"></button>
+        <button id="storageBtn" title="Speicherort wählen (dieses Gerät oder Google Drive), Export/Import"></button>
         <button id="printWeekBtn" title="Angezeigte Woche drucken">Drucken Woche</button>
         <button id="printMonthBtn" title="Monat der angezeigten Woche drucken">Drucken Monat</button>
         <span id="status"></span>
@@ -117,41 +117,19 @@
     <form method="dialog">
       <h2>Speicherort</h2>
       <label class="st-opt"><input type="radio" name="stMode" value="local">
-        <span><b>Nur dieses Gerät</b><br><span class="hint">Daten bleiben im Browser dieses Geräts.</span></span></label>
-      <label class="st-opt" id="stServerOpt"><input type="radio" name="stMode" value="server">
-        <span><b>PC-Server</b><br><span class="hint">Datei zeiterfassung.json neben server.py (nur wenn über start.bat gestartet).</span></span></label>
-      <label class="st-opt"><input type="radio" name="stMode" value="github">
-        <span><b>GitHub</b><br><span class="hint">Synchron auf PC, Tablet und Handy über ein privates GitHub-Repository. Eine lokale Kopie bleibt für offline erhalten.</span></span></label>
+        <span><b>Nur dieses Gerät</b><br><span class="hint">Daten bleiben im Browser dieses Geräts. Sicherung über „JSON exportieren“.</span></span></label>
+      <label class="st-opt" id="stGdOpt"><input type="radio" name="stMode" value="gdrive">
+        <span><b>Google Drive</b><br><span class="hint">Eigene Datei im eigenen Google Drive – synchron auf PC, Tablet und Handy. Eine lokale Kopie bleibt für offline erhalten.</span></span></label>
 
-      <fieldset id="stGitHub" class="st-od">
-        <label>Repository (benutzer/name)
-          <input type="text" id="stGhRepo" placeholder="benutzer/zeiterfassung-daten" spellcheck="false"></label>
-        <label>Zugriffs-Token
-          <input type="password" id="stGhToken" placeholder="github_pat_…" spellcheck="false" autocomplete="off"></label>
-        <div class="hint">Token einmalig auf
-          <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → Fine-grained token</a>
-          erstellen: nur dieses Repository, Berechtigung <b>Contents: Read and write</b>.
-          Das Token bleibt nur auf diesem Gerät gespeichert. Datei: <code id="stGhFile"></code></div>
+      <fieldset id="stGDrive" class="st-od">
         <div class="dlg-row">
-          <button type="button" id="stGhTest">Verbindung testen</button>
-          <span id="stGhResult"></span>
+          <span id="stGdAccount"></span>
+          <button type="button" id="stGdLogin" class="primary">Mit Google anmelden</button>
+          <button type="button" id="stGdLogout">Abmelden</button>
         </div>
-      </fieldset>
-
-      <label class="st-opt"><input type="radio" name="stMode" value="onedrive">
-        <span><b>OneDrive</b><br><span class="hint">Synchron über OneDrive (benötigt eine App-Registrierung bei Microsoft).</span></span></label>
-
-      <fieldset id="stOneDrive" class="st-od">
-        <label>Client-ID (App-Registrierung)
-          <input type="text" id="stClientId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellcheck="false"></label>
-        <div class="hint">Umleitungs-URI für die Registrierung: <code id="stRedirect"></code><br>
-          Datei in OneDrive: <code id="stFile"></code></div>
-        <div class="dlg-row">
-          <span id="stAccount"></span>
-          <button type="button" id="stLogin" class="primary">Bei Microsoft anmelden</button>
-          <button type="button" id="stLogout">Abmelden</button>
-        </div>
-        <div id="stError" class="minus"></div>
+        <div class="hint">Datei in Google Drive: <code id="stGdFile"></code><br>
+          Die App hat nur Zugriff auf diese eine Datei, nicht auf den Rest des Drives.</div>
+        <div id="stGdError" class="minus"></div>
       </fieldset>
 
       <div class="dlg-row">
@@ -167,8 +145,6 @@
   </dialog>
 
   <script src="config.js"></script>
-  <script src="vendor/msal-browser.min.js"></script>
   <script src="storage.js"></script>
-  <script src="app.js"></script>
-</body>
+  <script src="app.js"></script></body>
 </html>

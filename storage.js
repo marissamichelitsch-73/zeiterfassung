@@ -1,324 +1,266 @@
 ﻿"use strict";
-/* Speicher-Schicht: Browser (localStorage), PC-Server (api/data), GitHub (privates Repository)
-   oder OneDrive (Microsoft Graph). Eine lokale Kopie wird immer im Browser gehalten,
-   damit die App auch offline funktioniert. */
+/* Speicher-Schicht: "Nur dieses Gerät" (localStorage) oder Google Drive.
+   Eine lokale Kopie wird immer im Browser gehalten, damit die App auch offline funktioniert. */
 const Store = (() => {
   const LS = {
-    data: "ze.data", mode: "ze.mode", clientId: "ze.clientId",
-    etag: "ze.etag", pending: "ze.pending", ghRepo: "ze.ghRepo", ghToken: "ze.ghToken",
+    data: "ze.data", mode: "ze.mode", etag: "ze.etag", pending: "ze.pending",
+    gdToken: "ze.gdToken", gdUser: "ze.gdUser", gdFile: "ze.gdFile",
   };
-  const SCOPES = ["Files.ReadWrite"];
-  const GRAPH = "https://graph.microsoft.com/v1.0/me/drive/root:/";
-  const LABELS = { local: "Nur dieses Gerät", server: "PC-Server", github: "GitHub", onedrive: "OneDrive" };
-  const CLOUD = ["github", "onedrive"];
+  const LABELS = { local: "Nur dieses Gerät", gdrive: "Google Drive" };
+  const GD_SCOPE = "https://www.googleapis.com/auth/drive.file";
   const cfg = window.ZE_CONFIG || {};
-
-  let serverAvailable = false;
-  let msalApp = null;
-  let account = null;
-  let msalError = "";
-
-  const clientId = () => localStorage.getItem(LS.clientId) || cfg.onedriveClientId || "";
-  const filePath = () => cfg.onedriveFile || "Apps/Zeiterfassung/zeiterfassung.json";
-  const fileUrl = () => GRAPH + filePath().split("/").map(encodeURIComponent).join("/");
-  const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, "");
-  const ghRepo = () => (localStorage.getItem(LS.ghRepo) || cfg.githubRepo || "").trim();
-  const ghToken = () => (localStorage.getItem(LS.ghToken) || "").trim();
-  const ghFile = () => cfg.githubFile || "zeiterfassung.json";
+  const gClientId = () => (cfg.googleClientId || "").trim();
+  const gdName = () => cfg.googleFile || "zeiterfassung.json";
 
   function readCache() {
     try { return JSON.parse(localStorage.getItem(LS.data)); } catch { return null; }
   }
   function writeCache(d) { localStorage.setItem(LS.data, JSON.stringify(d)); }
+  const mode = () => (localStorage.getItem(LS.mode) === "gdrive" ? "gdrive" : "local");
 
-  function mode() {
-    const m = localStorage.getItem(LS.mode);
-    return m || (serverAvailable ? "server" : "local");
-  }
-
-  async function detectServer() {
+  // Einmalige Übernahme aus der früheren Version (lokaler Python-Server).
+  async function migrateFromServer() {
+    if (readCache()) return;
     try {
       const r = await fetch("api/data", { cache: "no-store" });
-      serverAvailable = r.ok && (r.headers.get("content-type") || "").includes("json");
-    } catch { serverAvailable = false; }
+      if (r.ok && (r.headers.get("content-type") || "").includes("json")) writeCache(await r.json());
+    } catch { /* kein Server – egal */ }
   }
 
-  /* ---------- OneDrive ---------- */
-  async function initMsal() {
-    if (!clientId() || !window.msal) return;
-    if (msalApp && msalApp.zeClientId === clientId()) return;
-    msalApp = new msal.PublicClientApplication({
-      auth: {
-        clientId: clientId(),
-        authority: "https://login.microsoftonline.com/common",
-        redirectUri: redirectUri(),
-      },
-      cache: { cacheLocation: "localStorage" },
-    });
-    msalApp.zeClientId = clientId();
-    await msalApp.initialize();
-    const res = await msalApp.handleRedirectPromise();
-    account = (res && res.account) || msalApp.getAllAccounts()[0] || null;
-  }
+  /* ---------- Google-Anmeldung (Google Identity Services) ---------- */
+  let gisLoad = null, gTokenClient = null, gPending = null;
+  const gisReady = () => !!(window.google && google.accounts && google.accounts.oauth2);
 
-  async function token() {
-    if (!account) throw new Error("Nicht bei OneDrive angemeldet");
+  function gToken() {
     try {
-      return (await msalApp.acquireTokenSilent({ scopes: SCOPES, account })).accessToken;
-    } catch (e) {
-      if (e instanceof msal.InteractionRequiredAuthError) {
-        await msalApp.acquireTokenRedirect({ scopes: SCOPES, account });
-      }
-      throw e;
-    }
+      const t = JSON.parse(localStorage.getItem(LS.gdToken));
+      return t && t.exp > Date.now() + 60000 ? t.token : "";
+    } catch { return ""; }
   }
 
-  const onedrive = {
-    ready: () => !!account,
-    who: () => account ? account.username : "",
-    notReady: "OneDrive: nicht angemeldet",
-    async get() {
-      const r = await fetch(fileUrl(), { headers: { Authorization: "Bearer " + (await token()) } });
-      if (r.status === 404) return null;
-      if (!r.ok) throw new Error(`OneDrive-Fehler ${r.status}`);
-      const meta = await r.json();
-      const c = await fetch(meta["@microsoft.graph.downloadUrl"], { cache: "no-store" });
-      if (!c.ok) throw new Error(`OneDrive-Download fehlgeschlagen (${c.status})`);
-      return { data: await c.json(), etag: meta.eTag };
-    },
-    async put(d, etag) {
-      const headers = { Authorization: "Bearer " + (await token()), "Content-Type": "application/json" };
-      if (etag) headers["If-Match"] = etag;
-      const r = await fetch(fileUrl() + ":/content", {
-        method: "PUT", headers, body: JSON.stringify(d, null, 2),
-      });
-      if (r.status === 412) { const e = new Error("Konflikt"); e.conflict = true; throw e; }
-      if (!r.ok) throw new Error(`OneDrive-Fehler ${r.status}`);
-      return (await r.json()).eTag;
-    },
-  };
+  function loadGis() {
+    if (!gClientId()) return Promise.resolve(false);
+    if (gisReady()) return Promise.resolve(true);
+    if (!gisLoad) gisLoad = new Promise((res) => {
+      const s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client";
+      s.async = true;
+      s.onload = () => res(true);
+      s.onerror = () => { gisLoad = null; res(false); };
+      document.head.appendChild(s);
+    });
+    return gisLoad;
+  }
 
-  /* ---------- GitHub (Contents-API, privates Repository) ---------- */
-  const b64encode = (s) => {
-    const bytes = new TextEncoder().encode(s);
-    let bin = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return btoa(bin);
-  };
-  const b64decode = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
-
-  function ghFetch(url, opts = {}) {
-    return fetch("https://api.github.com/" + url, {
-      cache: "no-store", ...opts,
-      headers: {
-        Authorization: "Bearer " + ghToken(), Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28", ...(opts.headers || {}),
-      },
+  // Muss direkt aus einem Klick aufgerufen werden (öffnet ein Google-Popup).
+  function connectGoogle() {
+    return new Promise((resolve, reject) => {
+      if (!gClientId()) return reject(new Error("Google Drive ist noch nicht eingerichtet (googleClientId in config.js fehlt)"));
+      if (!gisReady()) return reject(new Error("Google-Anmeldung nicht verfügbar (offline?)"));
+      if (!gTokenClient) {
+        gTokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: gClientId(), scope: GD_SCOPE,
+          callback: (r) => gPending && gPending.ok(r),
+          error_callback: (e) => gPending && gPending.fail(e),
+        });
+      }
+      gPending = {
+        ok: async (r) => {
+          gPending = null;
+          if (r.error) return reject(new Error("Google-Anmeldung: " + (r.error_description || r.error)));
+          localStorage.setItem(LS.gdToken, JSON.stringify({ token: r.access_token, exp: Date.now() + r.expires_in * 1000 }));
+          try {
+            const a = await gdFetch("drive/v3/about?fields=user(emailAddress)");
+            if (a.ok) localStorage.setItem(LS.gdUser, (await a.json()).user.emailAddress);
+          } catch { /* nur Anzeige */ }
+          resolve();
+        },
+        fail: (e) => {
+          gPending = null;
+          reject(new Error(e && e.type === "popup_failed_to_open"
+            ? "Google-Fenster wurde blockiert – bitte Popups für diese Seite erlauben"
+            : "Google-Anmeldung abgebrochen"));
+        },
+      };
+      const hint = localStorage.getItem(LS.gdUser);
+      gTokenClient.requestAccessToken(hint ? { prompt: "", login_hint: hint } : { prompt: "consent" });
     });
   }
-  const ghPath = () => `repos/${ghRepo()}/contents/${ghFile().split("/").map(encodeURIComponent).join("/")}`;
 
-  async function ghError(r) {
-    if (r.status === 401) return new Error("GitHub-Token ungültig oder abgelaufen");
-    if (r.status === 403) return new Error("GitHub: keine Berechtigung (Token braucht Contents: Read and write)");
-    if (r.status === 404) return new Error("GitHub: Repository nicht gefunden oder Token hat keinen Zugriff");
-    return new Error(`GitHub-Fehler ${r.status}`);
+  function logoutGoogle() {
+    const t = gToken();
+    if (t && gisReady()) google.accounts.oauth2.revoke(t, () => {});
+    [LS.gdToken, LS.gdUser, LS.gdFile, LS.etag, LS.pending].forEach((k) => localStorage.removeItem(k));
   }
 
-  const github = {
-    ready: () => !!(ghRepo() && ghToken()),
-    who: () => ghRepo(),
-    notReady: "GitHub: Repository/Token fehlt",
-    async get() {
-      const r = await ghFetch(ghPath());
-      if (r.status === 404) {
-        const repo = await ghFetch(`repos/${ghRepo()}`);
-        if (!repo.ok) throw await ghError(repo);
-        return null;
-      }
-      if (!r.ok) throw await ghError(r);
-      const meta = await r.json();
-      let content = meta.content;
-      if (!content || meta.encoding !== "base64") {
-        const blob = await ghFetch(`repos/${ghRepo()}/git/blobs/${meta.sha}`);
-        if (!blob.ok) throw await ghError(blob);
-        content = (await blob.json()).content;
-      }
-      return { data: JSON.parse(b64decode(content)), etag: meta.sha };
-    },
-    async put(d, sha) {
-      const body = {
-        message: `Zeiterfassung gespeichert ${new Date().toLocaleString("de-AT")}`,
-        content: b64encode(JSON.stringify(d, null, 2)),
-      };
-      if (sha) body.sha = sha;
-      const r = await ghFetch(ghPath(), { method: "PUT", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
-      if (r.status === 409 || r.status === 422) { const e = new Error("Konflikt"); e.conflict = true; throw e; }
-      if (!r.ok) throw await ghError(r);
-      return (await r.json()).content.sha;
-    },
-  };
+  /* ---------- Google Drive API v3 (Berechtigung drive.file: nur eigene App-Dateien) ---------- */
+  async function gdFetch(url, opts = {}) {
+    const r = await fetch("https://www.googleapis.com/" + url, {
+      cache: "no-store", ...opts,
+      headers: { Authorization: "Bearer " + gToken(), ...(opts.headers || {}) },
+    });
+    if (r.status === 401) {
+      localStorage.removeItem(LS.gdToken);
+      throw new Error("Google-Anmeldung abgelaufen");
+    }
+    return r;
+  }
+  const gdError = (r) => new Error(`Google-Drive-Fehler ${r.status}`);
+  const conflict = () => { const e = new Error("Konflikt"); e.conflict = true; return e; };
 
-  const providers = { github, onedrive };
+  async function gdFileId() {
+    const known = localStorage.getItem(LS.gdFile);
+    if (known) return known;
+    const q = encodeURIComponent(`name='${gdName()}' and trashed=false`);
+    const r = await gdFetch(`drive/v3/files?q=${q}&spaces=drive&orderBy=modifiedTime%20desc&fields=files(id)`);
+    if (!r.ok) throw gdError(r);
+    const f = (await r.json()).files[0];
+    if (f) localStorage.setItem(LS.gdFile, f.id);
+    return f ? f.id : null;
+  }
 
-  /* ---------- gemeinsame Cloud-Logik ---------- */
-  async function cloudPut(p, d, etag) {
-    localStorage.setItem(LS.etag, await p.put(d, etag));
+  async function gdMeta(id) {
+    const r = await gdFetch(`drive/v3/files/${id}?fields=version,trashed`);
+    if (r.status === 404) return null;
+    if (!r.ok) throw gdError(r);
+    const m = await r.json();
+    return m.trashed ? null : m;
+  }
+
+  // Liefert { id, meta } der aktuellen Datei oder { id: null }.
+  async function gdLocate() {
+    let id = await gdFileId();
+    let meta = id && await gdMeta(id);
+    if (id && !meta) {
+      localStorage.removeItem(LS.gdFile);
+      id = await gdFileId();
+      meta = id && await gdMeta(id);
+    }
+    return meta ? { id, meta } : { id: null };
+  }
+
+  async function cloudGet() {
+    const { id, meta } = await gdLocate();
+    if (!id) return null;
+    const r = await gdFetch(`drive/v3/files/${id}?alt=media`);
+    if (!r.ok) throw gdError(r);
+    return { data: await r.json(), etag: meta.version };
+  }
+
+  async function cloudPut(d, etag) {
+    const json = JSON.stringify(d, null, 2);
+    const { id, meta } = await gdLocate();
+    let version;
+    if (id) {
+      // Drive kennt kein If-Match – Version vorher vergleichen.
+      if (!etag || meta.version !== etag) throw conflict();
+      const r = await gdFetch(`upload/drive/v3/files/${id}?uploadType=media&fields=version`, {
+        method: "PATCH", body: json, headers: { "Content-Type": "application/json" },
+      });
+      if (!r.ok) throw gdError(r);
+      version = (await r.json()).version;
+    } else {
+      const b = "ze" + Date.now();
+      const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+        JSON.stringify({ name: gdName(), mimeType: "application/json" }) +
+        `\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${json}\r\n--${b}--`;
+      const r = await gdFetch("upload/drive/v3/files?uploadType=multipart&fields=id,version", {
+        method: "POST", body, headers: { "Content-Type": `multipart/related; boundary=${b}` },
+      });
+      if (!r.ok) throw gdError(r);
+      const f = await r.json();
+      localStorage.setItem(LS.gdFile, f.id);
+      version = f.version;
+    }
+    localStorage.setItem(LS.etag, version);
     localStorage.removeItem(LS.pending);
   }
 
-  // Lokale, noch nicht hochgeladene Daten mit der Cloud abgleichen.
-  async function syncLocal(p, local) {
-    const name = LABELS[mode()];
+  // Lokale, noch nicht hochgeladene Daten mit Google Drive abgleichen.
+  async function syncLocal(local) {
     const flag = localStorage.getItem(LS.pending);
-    const remote = await p.get();
-    if (!remote) { await cloudPut(p, local, null); return local; }
+    const remote = await cloudGet();
+    if (!remote) { await cloudPut(local, null); return local; }
     const etag = localStorage.getItem(LS.etag);
-    if (flag === "1" && etag === remote.etag) { await cloudPut(p, local, etag); return local; }
+    if (flag === "1" && etag === remote.etag) { await cloudPut(local, etag); return local; }
     const useCloud = confirm(flag === "migrate"
-      ? `Auf ${name} gibt es bereits Zeiterfassungs-Daten.\n\nOK = ${name}-Daten verwenden\nAbbrechen = aktuelle Daten hochladen (überschreibt ${name})`
-      : `Die Daten auf ${name} wurden auf einem anderen Gerät geändert, und dieses Gerät hat noch nicht hochgeladene Änderungen.\n\nOK = ${name}-Version übernehmen (Änderungen hier verwerfen)\nAbbrechen = Daten dieses Geräts hochladen (überschreibt ${name})`);
+      ? "In Google Drive gibt es bereits Zeiterfassungs-Daten.\n\nOK = Google-Drive-Daten verwenden\nAbbrechen = Daten dieses Geräts hochladen (überschreibt Google Drive)"
+      : "Die Daten in Google Drive wurden auf einem anderen Gerät geändert, und dieses Gerät hat noch nicht hochgeladene Änderungen.\n\nOK = Google-Drive-Version übernehmen (Änderungen hier verwerfen)\nAbbrechen = Daten dieses Geräts hochladen (überschreibt Google Drive)");
     if (useCloud) {
       localStorage.setItem(LS.etag, remote.etag);
       localStorage.removeItem(LS.pending);
       return remote.data;
     }
-    await cloudPut(p, local, remote.etag);
+    await cloudPut(local, remote.etag);
     return local;
   }
 
   async function load() {
-    await detectServer();
-    try { await initMsal(); } catch (e) { msalError = e.message; }
-    const m = mode();
+    await migrateFromServer();
     const cache = readCache();
-
-    if (m === "server") {
-      if (!serverAvailable) return { data: cache, info: "PC-Server nicht erreichbar – lokale Kopie", warn: true };
-      const d = await (await fetch("api/data", { cache: "no-store" })).json();
-      writeCache(d);
-      return { data: d, info: "Daten geladen (PC-Server)" };
-    }
-    if (CLOUD.includes(m)) {
-      const p = providers[m];
-      if (!p.ready()) return { data: cache, info: `${p.notReady} – lokale Kopie`, warn: true };
-      try {
-        let d;
-        if (localStorage.getItem(LS.pending) && cache) {
-          d = await syncLocal(p, cache);
-        } else {
-          const remote = await p.get();
-          if (remote) {
-            d = remote.data;
-            localStorage.setItem(LS.etag, remote.etag);
-          } else {
-            d = cache;
-            if (d) await cloudPut(p, d, null);
-          }
-        }
-        if (d) writeCache(d);
-        return { data: d, info: `Daten geladen (${LABELS[m]} · ${p.who()})` };
-      } catch (e) {
-        return { data: cache, info: `${LABELS[m]} nicht erreichbar – lokale Kopie (${e.message})`, warn: true };
+    if (mode() !== "gdrive") return { data: cache, info: "Daten geladen (nur dieses Gerät)" };
+    await loadGis();
+    if (!gToken()) return { data: cache, info: "Google Drive: nicht angemeldet – lokale Kopie. Zum Verbinden „Speichern“ klicken.", warn: true };
+    try {
+      let d;
+      if (localStorage.getItem(LS.pending) && cache) {
+        d = await syncLocal(cache);
+      } else {
+        const remote = await cloudGet();
+        if (remote) { d = remote.data; localStorage.setItem(LS.etag, remote.etag); }
+        else { d = cache; if (d) await cloudPut(d, null); }
       }
+      if (d) writeCache(d);
+      return { data: d, info: `Daten geladen (Google Drive · ${localStorage.getItem(LS.gdUser) || ""})` };
+    } catch (e) {
+      return { data: cache, info: `Google Drive nicht erreichbar – lokale Kopie (${e.message})`, warn: true };
     }
-    return { data: cache, info: "Daten geladen (nur dieses Gerät)" };
   }
 
-  // Liefert { message, warn, replaced? } – replaced = Daten aus der Cloud, die übernommen wurden.
+  // Liefert { message, warn, replaced? } – replaced = übernommene Google-Drive-Daten.
   async function save(d) {
     d.saved_at = new Date().toISOString();
     writeCache(d);
-    const m = mode();
     const time = new Date().toLocaleTimeString("de-AT");
-    if (m === "server") {
-      if (!serverAvailable) return { message: "PC-Server nicht erreichbar – nur im Browser gespeichert", warn: true };
-      const res = await fetch("api/data", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d),
-      });
-      if (!res.ok) throw new Error((await res.json()).error || res.statusText);
-      return { message: `Gespeichert ${time} (PC-Server)` };
-    }
-    if (CLOUD.includes(m)) {
-      const p = providers[m];
-      const name = LABELS[m];
-      if (localStorage.getItem(LS.pending) !== "migrate") localStorage.setItem(LS.pending, "1");
-      if (!p.ready()) return { message: `${p.notReady} – nur im Browser gespeichert`, warn: true };
-      try {
-        if (localStorage.getItem(LS.pending) === "migrate") {
-          const result = await syncLocal(p, d);
-          if (result !== d) { writeCache(result); return { message: `${name}-Version übernommen`, replaced: result }; }
-        } else {
-          try {
-            await cloudPut(p, d, localStorage.getItem(LS.etag));
-          } catch (e) {
-            if (!e.conflict) throw e;
-            const result = await syncLocal(p, d);
-            if (result !== d) { writeCache(result); return { message: `${name}-Version übernommen`, replaced: result }; }
-          }
-        }
-        return { message: `Gespeichert ${time} (${name})` };
-      } catch (e) {
-        return { message: `${name} nicht erreichbar (${e.message}) – im Browser gespeichert, wird später hochgeladen`, warn: true };
+    if (mode() !== "gdrive") return { message: `Gespeichert ${time} (nur dieses Gerät)` };
+    if (localStorage.getItem(LS.pending) !== "migrate") localStorage.setItem(LS.pending, "1");
+    if (!gToken()) return { message: "Google Drive nicht verbunden – nur im Browser gespeichert", warn: true };
+    try {
+      let result = d;
+      if (localStorage.getItem(LS.pending) === "migrate") {
+        result = await syncLocal(d);
+      } else {
+        try { await cloudPut(d, localStorage.getItem(LS.etag)); }
+        catch (e) { if (!e.conflict) throw e; result = await syncLocal(d); }
       }
+      if (result !== d) { writeCache(result); return { message: "Google-Drive-Version übernommen", replaced: result }; }
+      return { message: `Gespeichert ${time} (Google Drive)` };
+    } catch (e) {
+      return { message: `Google Drive nicht erreichbar (${e.message}) – im Browser gespeichert, wird später hochgeladen`, warn: true };
     }
-    return { message: `Gespeichert ${time} (nur dieses Gerät)` };
   }
 
   function setMode(m, currentData) {
     if (currentData) writeCache(currentData);
-    if (CLOUD.includes(m) && mode() !== m) {
+    if (m === "gdrive" && mode() !== "gdrive") {
       localStorage.setItem(LS.pending, "migrate");
       localStorage.removeItem(LS.etag);
     }
-    if (!CLOUD.includes(m)) localStorage.removeItem(LS.pending);
+    if (m !== "gdrive") localStorage.removeItem(LS.pending);
     localStorage.setItem(LS.mode, m);
   }
 
-  function setClientId(id) {
-    if (id) localStorage.setItem(LS.clientId, id.trim()); else localStorage.removeItem(LS.clientId);
-  }
-
-  function setGitHub(repo, tok) {
-    repo = (repo || "").trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
-    if (repo) localStorage.setItem(LS.ghRepo, repo); else localStorage.removeItem(LS.ghRepo);
-    if (tok !== undefined) {
-      if (tok.trim()) localStorage.setItem(LS.ghToken, tok.trim()); else localStorage.removeItem(LS.ghToken);
-    }
-  }
-
-  // Prüft Repository und Schreibrecht; liefert Beschreibung oder wirft Fehler.
-  async function testGitHub() {
-    if (!github.ready()) throw new Error("Bitte Repository und Token eintragen");
-    const r = await ghFetch(`repos/${ghRepo()}`);
-    if (!r.ok) throw await ghError(r);
-    const repo = await r.json();
-    if (repo.permissions && !repo.permissions.push) throw new Error("Token hat keine Schreibberechtigung");
-    return `Verbunden mit ${repo.full_name}${repo.private ? " (privat)" : " – ACHTUNG: Repository ist öffentlich!"}`;
-  }
-
-  async function login(currentData) {
-    if (currentData) writeCache(currentData);
-    await initMsal();
-    if (!msalApp) throw new Error("Bitte zuerst die Client-ID eintragen");
-    await msalApp.loginRedirect({ scopes: SCOPES, prompt: "select_account" });
-  }
-
-  async function logout() {
-    if (msalApp && account) await msalApp.logoutRedirect({ account, postLogoutRedirectUri: redirectUri() });
-  }
+  // true, wenn vor dem Speichern eine (Popup-)Anmeldung bei Google nötig ist.
+  const needsConnect = () => mode() === "gdrive" && !gToken() && !!gClientId() && gisReady();
 
   function status() {
     const m = mode();
     return {
-      mode: m, label: LABELS[m], serverAvailable, cloud: CLOUD.includes(m),
-      ready: CLOUD.includes(m) ? providers[m].ready() : true,
-      account: account ? account.username : "", clientId: clientId(),
-      redirectUri: redirectUri(), file: filePath(), msalError,
-      ghRepo: ghRepo(), hasGhToken: !!ghToken(), ghFile: ghFile(),
-      pending: !!localStorage.getItem(LS.pending),
+      mode: m, label: LABELS[m], cloud: m === "gdrive", ready: m !== "gdrive" || !!gToken(),
+      gdConfigured: !!gClientId(), gdUser: localStorage.getItem(LS.gdUser) || "",
+      gdReady: !!gToken(), gdFile: gdName(), pending: !!localStorage.getItem(LS.pending),
     };
   }
 
-  return { load, save, setMode, setClientId, setGitHub, testGitHub, login, logout, status, LABELS };
+  return { load, save, setMode, status, LABELS, loadGis, connectGoogle, logoutGoogle, needsConnect };
 })();

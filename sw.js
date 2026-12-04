@@ -1,8 +1,8 @@
 ﻿// Service Worker: App-Dateien offline verfÃ¼gbar machen (Netzwerk zuerst, sonst Cache).
-const CACHE = "zeiterfassung-v2";
+const CACHE = "zeiterfassung-v3";
 const ASSETS = [
   "./", "index.html", "style.css", "app.js", "storage.js", "config.js",
-  "vendor/msal-browser.min.js", "manifest.json",
+  "manifest.json",
   "icons/icon-192.png", "icons/icon-512.png",
 ];
 
@@ -20,7 +20,7 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  // Nur eigene App-Dateien; Daten-API, Microsoft-Login und OneDrive nie aus dem Cache
+  // Nur eigene App-Dateien; Daten-API und Google nie aus dem Cache
   if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.includes("/api/")) return;
   e.respondWith(
     fetch(e.request)
