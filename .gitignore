@@ -1,0 +1,3 @@
+# Enthält das Datenbank-Passwort – nur auf dem Server anlegen
+api/config.php
+zeiterfassung-config.php
