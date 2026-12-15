@@ -36,16 +36,22 @@ Hostinger-Webhosting (Premium/Business).
    GitHub unter *Settings → Webhooks* einträgst. Dann wird jede Änderung auf `main` automatisch übernommen.
    Ohne Webhook nach jeder Änderung in hPanel auf **Bereitstellen** klicken.
 
-## 4. Zugangsdaten eintragen (`api/config.php`)
+## 4. Zugangsdaten eintragen (`zeiterfassung-config.php`)
 
-1. hPanel → **Dateimanager** → `public_html/api/`.
-2. `config.sample.php` kopieren und die Kopie **`config.php`** nennen.
-3. `config.php` bearbeiten:
+Die Zugangsdaten liegen **neben** `public_html`, nicht darin. Grund: Die automatische
+Git-Bereitstellung ersetzt bei jedem Push den ganzen Inhalt von `public_html` – eine Datei dort
+würde jedes Mal gelöscht. Außerhalb von `public_html` ist sie außerdem im Web nie abrufbar.
+
+1. hPanel → **Dateimanager** → in den Ordner `domains/<deine-domain>/` (eine Ebene **über** `public_html`).
+2. Neue Datei **`zeiterfassung-config.php`** anlegen und den Inhalt von
+   [`api/config.sample.php`](api/config.sample.php) hineinkopieren.
+3. Ausfüllen:
    - `db_name`, `db_user`, `db_pass`: die Werte aus Schritt 1 (mit Präfix). `db_host` bleibt `localhost`.
    - `invite_code`: ein Code, den du an die Personen weitergibst, die sich registrieren dürfen
      (z. B. `Sommer-2027-xyz`). Wenn alle registriert sind, kannst du ihn wieder auf `''` setzen.
-4. Speichern. Diese Datei liegt nur auf dem Server – sie ist **nicht** im Git-Repository und wird bei
-   neuen Bereitstellungen nicht überschrieben.
+4. Speichern. Die Datei ist **nicht** im Git-Repository und darf dort auch nie landen.
+
+(Ohne automatische Bereitstellung funktioniert alternativ auch `public_html/api/config.php`.)
 
 ## 5. SSL und PHP-Version
 

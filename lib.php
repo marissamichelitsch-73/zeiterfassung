@@ -29,8 +29,13 @@ function out_data(int $status, int $version, ?string $json, string $error = ''):
 function cfg(string $key) {
   static $cfg = null;
   if ($cfg === null) {
-    $file = __DIR__ . '/config.php';
-    if (!is_file($file)) fail(500, 'Server ist noch nicht eingerichtet (api/config.php fehlt).');
+    // Bevorzugt außerhalb des Web-Ordners (neben public_html): wird bei Git-Bereitstellungen
+    // nicht gelöscht und ist von außen nie abrufbar. Sonst api/config.php.
+    $file = null;
+    foreach ([dirname(__DIR__, 2) . '/zeiterfassung-config.php', __DIR__ . '/config.php'] as $candidate) {
+      if (is_file($candidate)) { $file = $candidate; break; }
+    }
+    if ($file === null) fail(500, 'Server ist noch nicht eingerichtet (Zugangsdaten-Datei fehlt, siehe ANLEITUNG.md).');
     $cfg = require $file;
   }
   return $cfg[$key] ?? null;
@@ -48,7 +53,7 @@ function db(): PDO {
       ]);
     } catch (PDOException $e) {
       error_log('Zeiterfassung DB: ' . $e->getMessage());
-      fail(500, 'Datenbank nicht erreichbar – Zugangsdaten in api/config.php prüfen.');
+      fail(500, 'Datenbank nicht erreichbar – Zugangsdaten prüfen (siehe ANLEITUNG.md).');
     }
   }
   return $pdo;

@@ -1,7 +1,7 @@
 <?php
-// Vorlage: als „config.php“ im selben Ordner speichern und ausfüllen (siehe ANLEITUNG.md).
-// config.php enthält das Datenbank-Passwort und darf NIE ins Git-Repository hochgeladen werden
-// (ist in .gitignore eingetragen).
+// Vorlage für die Zugangsdaten (siehe ANLEITUNG.md, Schritt 4): als „zeiterfassung-config.php“
+// NEBEN public_html speichern (dort löscht die Git-Bereitstellung sie nicht) und ausfüllen.
+// Enthält das Datenbank-Passwort – darf NIE ins Git-Repository hochgeladen werden.
 return [
   // Bei Hostinger-Webhosting läuft die Datenbank auf demselben Server: 'localhost'
   'db_host' => 'localhost',
