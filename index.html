@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="de">
 <head>
   <meta charset="UTF-8">
@@ -12,7 +12,30 @@
   <meta name="apple-mobile-web-app-title" content="Zeiterfassung">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="booting">
+  <section id="authView" class="auth">
+    <form id="authForm" class="auth-card">
+      <h1>Zeiterfassung</h1>
+      <h2 id="authTitle">Anmelden</h2>
+      <label class="reg-only">Name
+        <input type="text" id="authName" autocomplete="name" maxlength="100">
+      </label>
+      <label>E-Mail
+        <input type="email" id="authEmail" autocomplete="username" required maxlength="190">
+      </label>
+      <label>Passwort
+        <input type="password" id="authPass" autocomplete="current-password" required maxlength="200">
+      </label>
+      <label class="reg-only">Einladungscode
+        <input type="text" id="authCode" autocomplete="off" maxlength="200">
+        <span class="hint">Bekommst du von der Person, die die Zeiterfassung betreut.</span>
+      </label>
+      <div id="authError" class="minus" role="alert"></div>
+      <button type="submit" class="primary" id="authSubmit">Anmelden</button>
+      <a href="#" id="authToggle" class="hint">Noch kein Konto? Registrieren</a>
+    </form>
+  </section>
+
   <header class="topbar">
     <div class="title-block">
       <h1>Zeiterfassung</h1>
@@ -30,7 +53,7 @@
         <button id="applyStdBtn" title="Standardzeiten in leere Tage dieser Woche eintragen">Standard übernehmen</button>
         <button id="clearWeekBtn" title="Alle Einträge und Kommentare dieser Woche löschen">Woche leeren</button>
         <button id="saveBtn" class="primary">Speichern</button>
-        <button id="storageBtn" title="Speicherort wählen (dieses Gerät oder Google Drive), Export/Import"></button>
+        <button id="accountBtn" title="Konto, Passwort, Export/Import, Abmelden"></button>
         <button id="printWeekBtn" title="Angezeigte Woche drucken">Drucken Woche</button>
         <button id="printMonthBtn" title="Monat der angezeigten Woche drucken">Drucken Monat</button>
         <span id="status"></span>
@@ -113,38 +136,36 @@
 
   <div id="printArea"></div>
 
-  <dialog id="storageDlg">
+  <dialog id="accountDlg">
     <form method="dialog">
-      <h2>Speicherort</h2>
-      <label class="st-opt"><input type="radio" name="stMode" value="local">
-        <span><b>Nur dieses Gerät</b><br><span class="hint">Daten bleiben im Browser dieses Geräts. Sicherung über „JSON exportieren“.</span></span></label>
-      <label class="st-opt" id="stGdOpt"><input type="radio" name="stMode" value="gdrive">
-        <span><b>Google Drive</b><br><span class="hint">Eigene Datei im eigenen Google Drive – synchron auf PC, Tablet und Handy. Eine lokale Kopie bleibt für offline erhalten.</span></span></label>
+      <h2>Konto</h2>
+      <p>Angemeldet als <b id="accName"></b> <span class="hint" id="accEmail"></span></p>
+      <p class="hint" id="accSync"></p>
 
-      <fieldset id="stGDrive" class="st-od">
+      <fieldset class="st-od">
+        <legend>Passwort ändern</legend>
         <div class="dlg-row">
-          <span id="stGdAccount"></span>
-          <button type="button" id="stGdLogin" class="primary">Mit Google anmelden</button>
-          <button type="button" id="stGdLogout">Abmelden</button>
+          <label>Aktuelles Passwort <input type="password" id="pwOld" autocomplete="current-password"></label>
+          <label>Neues Passwort <input type="password" id="pwNew" autocomplete="new-password"></label>
+          <button type="button" id="pwSave">Ändern</button>
         </div>
-        <div class="hint">Datei in Google Drive: <code id="stGdFile"></code><br>
-          Die App hat nur Zugriff auf diese eine Datei, nicht auf den Rest des Drives.</div>
-        <div id="stGdError" class="minus"></div>
+        <div id="pwMsg"></div>
       </fieldset>
 
       <div class="dlg-row">
         <button type="button" id="stExport">JSON exportieren</button>
         <button type="button" id="stImport">JSON importieren</button>
         <input type="file" id="stImportFile" accept="application/json,.json" hidden>
+        <span class="hint">Sicherungskopie bzw. Übernahme von Daten aus der früheren Version</span>
       </div>
       <div class="dlg-actions">
-        <button value="cancel" formnovalidate>Abbrechen</button>
-        <button value="ok" class="primary">Übernehmen</button>
+        <button type="button" id="accLogout">Abmelden</button>
+        <button value="close" class="primary">Schließen</button>
       </div>
     </form>
   </dialog>
 
-  <script src="config.js"></script>
   <script src="storage.js"></script>
-  <script src="app.js"></script></body>
+  <script src="app.js"></script>
+</body>
 </html>

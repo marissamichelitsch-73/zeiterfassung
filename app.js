@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 
 const DAY_NAMES = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 
@@ -101,7 +101,7 @@ function computeBalance() {
 }
 function signClass(v) { return v > 1e-9 ? "plus" : v < -1e-9 ? "minus" : ""; }
 
-/* ---------- Laden / Speichern ---------- */
+/* ---------- Feiertage ---------- */
 function easterSunday(y) {
   const a = y % 19, b = Math.floor(y / 100), c = y % 100;
   const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
@@ -133,6 +133,7 @@ async function ensureHolidays(years) {
   }
 }
 
+/* ---------- Laden / Speichern ---------- */
 function defaultData() {
   return {
     settings: {
@@ -153,34 +154,36 @@ function normalizeData(d) {
   return base;
 }
 
-let lastLoadWarn = false;
+// Liefert { info, warn } oder null, wenn neu angemeldet werden muss.
 async function loadData() {
   try {
     const res = await Store.load();
     data = normalizeData(res.data);
-    lastLoadWarn = !!res.warn;
     return res;
   } catch (e) {
+    if (e.status === 401) { showLogin("Deine Anmeldung ist abgelaufen – bitte neu anmelden."); return null; }
     data = normalizeData(null);
     return { info: "Fehler beim Laden: " + e.message, warn: true };
   }
 }
 
-async function saveData(fromClick = false) {
-  // Google-Popup muss direkt im Klick geöffnet werden – daher vor jedem await
-  if (fromClick === true && Store.needsConnect()) {
-    try { await Store.connectGoogle(); } catch (e) { setStatus(e.message, true); }
-  }
+let saving = false;
+async function saveData() {
+  if (!data || saving) return;
+  saving = true;
   setStatus("Speichere…");
   try {
     const res = await Store.save(data);
     if (res.replaced) { data = normalizeData(res.replaced); showPhoto(); await render(); }
-    dirty = false;
+    dirty = false; // lokal ist immer gespeichert; Upload ggf. später
     setStatus(res.message, !!res.warn);
+    if (res.relogin) showLogin("Deine Anmeldung ist abgelaufen. Deine Änderungen sind auf diesem Gerät gespeichert – nach dem Anmelden werden sie hochgeladen.");
   } catch (e) {
     setStatus("Fehler beim Speichern: " + e.message, true);
+  } finally {
+    saving = false;
+    updateAccountLabel();
   }
-  updateStorageLabel();
 }
 
 function markDirty() { dirty = true; setStatus("Ungespeicherte Änderungen", true); }
@@ -222,8 +225,8 @@ async function render() {
     tr.innerHTML = `
       <td class="day">${DAY_NAMES[dow]}${hol ? `<span class="hol-name">${hol}</span>` : ""}</td>
       <td>${fmtDate(d)}</td>
-      <td><input type="time" data-f="from" value="${entry.from || ""}" ${vac ? "disabled" : ""}></td>
-      <td><input type="time" data-f="to" value="${entry.to || ""}" ${vac ? "disabled" : ""}></td>
+      <td><input type="time" data-f="from" value="${esc(entry.from)}" ${vac ? "disabled" : ""}></td>
+      <td><input type="time" data-f="to" value="${esc(entry.to)}" ${vac ? "disabled" : ""}></td>
       <td class="vac"><input type="checkbox" data-f="vacation" ${vac ? "checked" : ""} ${vacAllowed ? "" : "disabled"}
           title="${vacAllowed ? "Urlaubstag (zählt mit Tages-Sollarbeitszeit)" : "An Feiertagen / arbeitsfreien Tagen nicht möglich"}"></td>
       <td class="soll"></td><td class="ist"></td><td class="diff"></td>
@@ -350,8 +353,8 @@ function openSettings() {
     return `<tr data-dow="${i}">
       <td class="vac"><input type="checkbox" data-f="workday" ${stdDays[i] ? "checked" : ""}></td>
       <td>${n}</td><td class="dlg-soll"></td>
-      <td><input type="time" data-f="from" value="${st.from || ""}"></td>
-      <td><input type="time" data-f="to" value="${st.to || ""}"></td>
+      <td><input type="time" data-f="from" value="${esc(st.from)}"></td>
+      <td><input type="time" data-f="to" value="${esc(st.to)}"></td>
       <td class="dlg-hours"></td></tr>`;
   }).join("");
   updateDlgSoll();
@@ -430,7 +433,7 @@ function loadPhoto(file) {
   reader.onload = () => {
     const img = new Image();
     img.onload = () => {
-      // auf max. 300px verkleinern, damit die JSON-Datei klein bleibt
+      // auf max. 300px verkleinern, damit die Daten klein bleiben
       const scale = Math.min(1, 300 / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * scale);
@@ -470,7 +473,7 @@ function printWeekBlock(monday, month) {
     if (month != null && d.getMonth() !== month) cls += " outside";
     rows += `<tr class="${cls}">
       <td class="day">${DAY_NAMES[dow]}${hol ? `<span class="hol-name">${esc(hol)}</span>` : ""}</td>
-      <td>${fmtDate(d)}</td><td>${e.from || ""}</td><td>${e.to || ""}</td>
+      <td>${fmtDate(d)}</td><td>${esc(e.from)}</td><td>${esc(e.to)}</td>
       <td>${e.vacation ? "&#10003;" : ""}</td>
       <td>${fmtH(soll)}</td><td>${hasWork(e) ? fmtH(ist) : ""}</td>
       <td class="diff ${signClass(diff)}">${hasWork(e) || soll ? fmtH(diff, true) : ""}</td>
@@ -487,7 +490,7 @@ function printWeekBlock(monday, month) {
         <tr class="summary"><td colspan="5">Summe Woche</td>
           <td>Soll ${fmtH(sSoll)}</td><td>Ist ${fmtH(sIst)}</td>
           <td class="${signClass(sDiff)}">${sDiff >= 0 ? "Überstunden" : "Fehlstunden"} ${fmtH(sDiff, true)}</td>
-          <td class="note">Wochenstunden ${data.settings.weekly_hours} h · Mo–Fr · ${fmtH(dailySoll(0))} / Tag</td></tr>
+          <td class="note">Wochenstunden ${Number(data.settings.weekly_hours || 0)} h · Mo–Fr · ${fmtH(dailySoll(0))} / Tag</td></tr>
         <tr class="balance"><td colspan="5">Überstunden-Saldo</td>
           <td colspan="2">Übertrag <span class="${signClass(b.prev)}">${fmtH(b.prev, true)}</span></td>
           <td>Saldo <span class="${signClass(b.now)}">${fmtH(b.now, true)}</span></td>
@@ -529,13 +532,14 @@ async function printView(mode) {
       <td class="${signClass(diff)}">${diff >= 0 ? "Überstunden" : "Fehlstunden"} ${fmtH(diff, true)}</td></tr></table>`;
   }
 
+  const who = Store.status().user;
   $("printArea").innerHTML = `
     <div class="p-toolbar">
       <button type="button" class="primary" id="pDoPrint">Drucken</button>
       <button type="button" id="pClose">Schließen</button>
       <span class="hint">Tipp: Im Druckdialog kann auch „Als PDF speichern“ gewählt werden.</span>
     </div>
-    <div class="p-head"><h1>Zeiterfassung</h1><h2>${title}</h2></div>
+    <div class="p-head"><h1>Zeiterfassung</h1><h2>${title}</h2>${who ? `<h2 class="p-name">${esc(who.name || who.email)}</h2>` : ""}</div>
     ${mondays.map((m) => printWeekBlock(m, month)).join("")}
     ${monthSum}
     <p class="legend p-legend">
@@ -553,63 +557,102 @@ function closePrintView() {
   $("printArea").innerHTML = "";
 }
 
-/* ---------- Speicherort / Export / Import ---------- */
-function updateStorageLabel() {
-  const s = Store.status();
-  let txt = "☁ " + s.label;
-  if (s.cloud && !s.ready) txt += " (nicht verbunden)";
-  if (s.cloud && s.pending) txt += " ⟳";
-  $("storageBtn").textContent = txt;
+/* ---------- Anmeldung ---------- */
+let authRegister = false;
+function setAuthMode(register) {
+  authRegister = register;
+  $("authView").classList.toggle("register", register);
+  $("authTitle").textContent = register ? "Konto anlegen" : "Anmelden";
+  $("authSubmit").textContent = register ? "Registrieren" : "Anmelden";
+  $("authToggle").textContent = register ? "Schon ein Konto? Anmelden" : "Noch kein Konto? Registrieren";
+  $("authPass").autocomplete = register ? "new-password" : "current-password";
+  $("authPass").minLength = register ? 8 : 0;
+  $("authName").required = register;
+  $("authCode").required = register;
+  $("authError").textContent = "";
 }
-function openStorage() {
-  const s = Store.status();
-  document.querySelectorAll('input[name="stMode"]').forEach((r) => { r.checked = r.value === s.mode; });
-  const gdOff = !s.gdConfigured && s.mode !== "gdrive";
-  $("stGdOpt").classList.toggle("disabled", gdOff);
-  $("stGdOpt").querySelector("input").disabled = gdOff;
-  $("stGdError").textContent = s.gdConfigured ? "" : "Google Drive ist in dieser Installation noch nicht eingerichtet.";
-  updateGoogleView();
-  updateStorageView();
-  $("storageDlg").returnValue = "";
-  $("storageDlg").showModal();
-  Store.loadGis();
+function showLogin(message = "") {
+  closePrintView();
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  document.body.classList.add("logged-out");
+  setAuthMode(false);
+  $("authPass").value = "";
+  $("authError").textContent = message;
 }
-function updateGoogleView() {
-  const s = Store.status();
-  $("stGdFile").textContent = s.gdFile;
-  $("stGdAccount").textContent = s.gdReady ? `Angemeldet als ${s.gdUser}` :
-    s.gdUser ? `Abgelaufen – ${s.gdUser}` : "Nicht angemeldet";
-  $("stGdLogin").hidden = s.gdReady;
-  $("stGdLogout").hidden = !s.gdUser;
+async function submitAuth(ev) {
+  ev.preventDefault();
+  $("authError").textContent = "";
+  $("authSubmit").disabled = true;
+  try {
+    const email = $("authEmail").value.trim(), password = $("authPass").value;
+    if (authRegister) await Store.register($("authName").value.trim(), email, password, $("authCode").value.trim());
+    else await Store.login(email, password);
+    $("authPass").value = "";
+    $("authCode").value = "";
+    await startApp();
+  } catch (e) {
+    $("authError").textContent = e.offline ? "Keine Verbindung zum Server – bitte Internetverbindung prüfen." : e.message;
+  } finally {
+    $("authSubmit").disabled = false;
+  }
 }
-function updateStorageView() {
-  const m = document.querySelector('input[name="stMode"]:checked')?.value;
-  $("stGDrive").hidden = m !== "gdrive";
-}
-function googleLogin() {
-  $("stGdError").textContent = "";
-  Store.connectGoogle()
-    .then(updateGoogleView)
-    .catch((e) => { $("stGdError").textContent = e.message; });
-}
-function googleLogout() {
-  Store.logoutGoogle();
-  updateGoogleView();
-  updateStorageLabel();
-}
-async function applyStorageMode() {
-  const m = document.querySelector('input[name="stMode"]:checked')?.value;
-  const before = Store.status();
-  // Gleicher Modus: nur neu laden, wenn Google Drive beim letzten Laden nicht verbunden war
-  if (!m || (m === before.mode && !(before.cloud && before.ready && lastLoadWarn))) return;
-  Store.setMode(m, data);
-  setStatus("Speicherort: " + Store.LABELS[m] + " – lade…");
+async function startApp() {
+  document.body.classList.remove("logged-out");
+  weekStart = mondayOf(new Date());
+  setStatus("Lade…");
   const res = await loadData();
-  showPhoto(); await render();
+  if (!res) return; // Anmeldung nötig
   dirty = false;
+  showPhoto();
+  await render();
   setStatus(res.info, !!res.warn);
-  updateStorageLabel();
-}function exportJson() {
+  updateAccountLabel();
+}
+
+/* ---------- Konto / Export / Import ---------- */
+function updateAccountLabel() {
+  const s = Store.status();
+  if (!s.user) return;
+  $("accountBtn").textContent = "👤 " + (s.user.name || s.user.email) + (s.pending ? " ⟳" : "");
+  $("accountBtn").title = s.pending
+    ? "Änderungen sind noch nicht auf dem Server – werden beim nächsten Speichern übertragen"
+    : "Konto, Passwort, Export/Import, Abmelden";
+}
+function openAccount() {
+  const s = Store.status();
+  $("accName").textContent = s.user.name || s.user.email;
+  $("accEmail").textContent = s.user.name ? s.user.email : "";
+  $("accSync").textContent = s.pending
+    ? "⟳ Es gibt Änderungen, die noch nicht auf dem Server gespeichert sind."
+    : "✓ Alle gespeicherten Daten liegen auf dem Server.";
+  $("pwOld").value = ""; $("pwNew").value = "";
+  $("pwMsg").textContent = "";
+  $("accountDlg").showModal();
+}
+async function changePassword() {
+  const msg = $("pwMsg");
+  msg.className = "minus";
+  if ($("pwNew").value.length < 8) { msg.textContent = "Das neue Passwort muss mindestens 8 Zeichen haben."; return; }
+  try {
+    await Store.changePassword($("pwOld").value, $("pwNew").value);
+    $("pwOld").value = ""; $("pwNew").value = "";
+    msg.textContent = "Passwort geändert ✓ (andere Geräte wurden abgemeldet)";
+    msg.className = "plus";
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+}
+async function logout() {
+  if (dirty) await saveData();
+  if (Store.status().pending &&
+      !confirm("Es gibt Änderungen, die noch nicht auf dem Server gespeichert sind (keine Verbindung?).\n\nTrotzdem abmelden? Diese Änderungen gehen dabei verloren.")) return;
+  $("accountDlg").close();
+  await Store.logout();
+  data = null;
+  dirty = false;
+  showLogin();
+}
+function exportJson() {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -623,7 +666,7 @@ function importJson(file) {
   reader.onload = async () => {
     try {
       const d = JSON.parse(reader.result);
-      if (!d.settings || !d.entries) throw new Error("keine Zeiterfassungs-Datei");
+      if (!d || !d.settings || !d.entries) throw new Error("keine Zeiterfassungs-Datei");
       if (!confirm("Aktuelle Daten durch die importierte Datei ersetzen?")) return;
       data = normalizeData(d);
       showPhoto(); await render(); markDirty();
@@ -635,31 +678,20 @@ function importJson(file) {
 
 /* ---------- Init ---------- */
 async function init() {
-  const res = await loadData();
-  showPhoto();
-  await render();
-  setStatus(res.info, !!res.warn);
-  updateStorageLabel();
+  $("authForm").addEventListener("submit", submitAuth);
+  $("authToggle").onclick = (e) => { e.preventDefault(); setAuthMode(!authRegister); };
 
-  $("storageBtn").onclick = openStorage;
-  document.querySelectorAll('input[name="stMode"]').forEach((r) => { r.onchange = updateStorageView; });
-  $("stGdLogin").onclick = googleLogin;
-  $("stGdLogout").onclick = googleLogout;
+  $("accountBtn").onclick = openAccount;
+  $("pwSave").onclick = changePassword;
+  $("accLogout").onclick = logout;
   $("stExport").onclick = exportJson;
   $("stImport").onclick = () => $("stImportFile").click();
-  $("stImportFile").onchange = (e) => { importJson(e.target.files[0]); e.target.value = ""; $("storageDlg").close(); };
-  $("storageDlg").addEventListener("close", () => {
-    if ($("storageDlg").returnValue === "ok") applyStorageMode();
-  });
-  window.addEventListener("online", () => {
-    if (!dirty && Store.status().cloud && Store.status().pending) saveData();
-  });
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  $("stImportFile").onchange = (e) => { importJson(e.target.files[0]); e.target.value = ""; $("accountDlg").close(); };
 
   $("prevWeek").onclick = () => { weekStart = addDays(weekStart, -7); render(); };
   $("nextWeek").onclick = () => { weekStart = addDays(weekStart, 7); render(); };
   $("todayBtn").onclick = () => { weekStart = mondayOf(new Date()); render(); };
-  $("saveBtn").onclick = () => saveData(true);
+  $("saveBtn").onclick = () => saveData();
   $("applyStdBtn").onclick = applyStandardToWeek;
   $("clearWeekBtn").onclick = clearWeek;
   $("printWeekBtn").onclick = () => printView("week");
@@ -690,9 +722,24 @@ async function init() {
   $("photoRemove").onclick = () => { data.settings.image = ""; showPhoto(); markDirty(); };
 
   document.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveData(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && data) { e.preventDefault(); saveData(); }
   });
   window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+  // Wieder online: noch nicht hochgeladene Änderungen übertragen
+  window.addEventListener("online", () => {
+    if (data && !dirty && Store.status().pending) saveData();
+  });
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  let s;
+  try {
+    s = await Store.init();
+  } catch (e) {
+    s = { user: null, error: e.message };
+  }
+  document.body.classList.remove("booting");
+  if (s.user) await startApp();
+  else showLogin(s.offline ? "Keine Verbindung zum Server – zum Anmelden wird Internet benötigt." : (s.error || ""));
 }
 
 init();

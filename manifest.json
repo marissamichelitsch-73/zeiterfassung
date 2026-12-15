@@ -1,7 +1,7 @@
 {
   "name": "Zeiterfassung",
   "short_name": "Zeiterfassung",
-  "description": "Arbeitszeiterfassung mit Soll/Ist/Überstunden, österreichischen Feiertagen und OneDrive-Sync",
+  "description": "Arbeitszeiterfassung mit Soll/Ist/Überstunden, österreichischen Feiertagen und Benutzerkonten",
   "lang": "de-AT",
   "start_url": "./",
   "scope": "./",

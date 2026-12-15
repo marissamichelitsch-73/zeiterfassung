@@ -43,10 +43,11 @@ button {
   cursor: pointer;
 }
 button:hover { background: #e7e9ec; }
+button:disabled { opacity: .6; cursor: progress; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.primary:hover { filter: brightness(1.1); }
 
-input[type=number], input[type=time], input[type=text] {
+input[type=number], input[type=time], input[type=text], input[type=email], input[type=password] {
   font: inherit;
   padding: .25rem .4rem;
   border: 1px solid var(--border);
@@ -56,6 +57,27 @@ input[type=number], input[type=time], input[type=text] {
 .toolbar input[type=number] { width: 5rem; margin-left: .3rem; }
 #status { color: #57606a; font-size: .9rem; }
 #status.dirty { color: var(--minus); }
+
+/* ---------- Start / Anmeldung ---------- */
+body.booting > * { visibility: hidden; }
+#authView { display: none; }
+body.logged-out > :not(#authView) { display: none !important; }
+body.logged-out #authView { display: flex; }
+.auth { min-height: 100vh; align-items: center; justify-content: center; padding: 1rem; }
+.auth-card {
+  width: min(24rem, 100%);
+  display: flex; flex-direction: column; gap: .8rem;
+  background: #fff; padding: 1.5rem 1.75rem; border-radius: 10px;
+  box-shadow: 0 1px 3px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.06);
+}
+.auth-card h1 { margin: 0; }
+.auth-card h2 { margin: 0 0 .2rem; font-size: 1.05rem; font-weight: 600; color: #57606a; }
+.auth-card label { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; }
+.auth-card input { width: 100%; padding: .45rem .55rem; }
+.auth-card button { padding: .5rem .8rem; }
+.auth-card a { text-align: center; }
+.auth:not(.register) .reg-only { display: none; }
+#authError:empty { display: none; }
 
 /* Bild rechts oben */
 .photo {
@@ -146,6 +168,7 @@ body.printing #printArea { display: block; padding: 1rem 1.5rem; background: #ff
 .p-head { display: flex; align-items: baseline; gap: 1.5rem; margin-bottom: .5rem; }
 .p-head h1 { margin: 0; font-size: 1.5rem; }
 .p-head h2 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+.p-head .p-name { margin-left: auto; font-weight: 400; }
 .p-week { margin-bottom: 1rem; break-inside: avoid; }
 .p-week h3 { margin: .3rem 0; font-size: 1rem; }
 #printArea table.week { box-shadow: none; table-layout: fixed; }
@@ -164,16 +187,12 @@ body.printing #printArea { display: block; padding: 1rem 1.5rem; background: #ff
   .p-toolbar { display: none !important; }
   #printArea table.week th, #printArea table.week td { padding: 2pt 4pt; }
 }
-/* ---------- Speicherort-Dialog ---------- */
-.st-opt { display: flex; gap: .6rem; align-items: flex-start; padding: .45rem .3rem; border-radius: 6px; cursor: pointer; }
-.st-opt:hover { background: #f3f4f6; }
-.st-opt input { margin-top: .3rem; }
-.st-opt.disabled { opacity: .5; }
+
+/* ---------- Konto-Dialog ---------- */
 .st-od { border: 1px solid var(--border); border-radius: 8px; margin: .5rem 0; padding: .6rem .8rem; }
 .st-od label { display: flex; flex-direction: column; gap: .2rem; }
-.st-od input[type=text] { width: 100%; font-family: Consolas, monospace; }
-.st-od code { font-size: .85rem; background: #f3f4f6; padding: 0 .25rem; border-radius: 3px; word-break: break-all; }
-#storageDlg { width: min(36rem, calc(100vw - 1rem)); }
+#accountDlg { width: min(34rem, calc(100vw - 1rem)); }
+#pwMsg:empty { display: none; }
 dialog { max-width: calc(100vw - 1rem); max-height: calc(100vh - 1rem); }
 dialog form { overflow-x: auto; }
 
