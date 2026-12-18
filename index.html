@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Zeiterfassung">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body class="booting">
   <section id="authView" class="auth">
@@ -94,8 +94,8 @@
           <td colspan="2" title="Anfangs-Übertrag + alle Vorwochen (ab der Woche des ersten Eintrags) inkl. Korrekturen">Übertrag <span id="balPrev"></span></td>
           <td title="Saldo nach dieser Woche inkl. Korrektur">Saldo <span id="balNow"></span></td>
           <td class="corr">
-            <label>Korrektur diese Woche (h)
-              <input type="number" id="weekCorr" step="0.25" placeholder="z. B. -8">
+            <label title="Stunden:Minuten, z. B. 3:30 oder -8:00 (auch 3h30m möglich)">Korrektur diese Woche (h:mm)
+              <input type="text" id="weekCorr" inputmode="text" autocomplete="off" placeholder="z. B. -8:00">
             </label>
             <span class="hint">negativ = Auszahlung/Zeitausgleich</span>
           </td>
@@ -173,8 +173,8 @@
   </dialog>
 
   <!-- ?v=… bei jeder Änderung erhöhen (auch CACHE in sw.js), damit Browser die neuen Dateien laden -->
-  <script src="config.js?v=7"></script>
-  <script src="storage.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="config.js?v=8"></script>
+  <script src="storage.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

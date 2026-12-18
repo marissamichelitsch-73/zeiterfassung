@@ -121,7 +121,8 @@ table.week td.comment { width: 28%; }
 table.week td.times input { display: block; margin: 0 auto; }
 table.week td.times input.b2 { margin-top: .25rem; background: #f6f8fa; }
 tr.overlap td.times input.b2 { outline: 2px solid var(--minus); outline-offset: -1px; }
-table.week td.comment input { width: 100%; }
+table.week td.comment input { width: 100%; display: block; }
+table.week td.comment input.c2 { margin-top: .25rem; background: #f6f8fa; }
 table.week input[type=number] { width: 5rem; }
 
 tr.workday td { background: var(--workday); }
@@ -145,6 +146,7 @@ tr.summary td {
 tr.balance td { background: #eef4ff; font-weight: 700; }
 tr.balance td.corr { font-weight: 400; text-align: left; }
 tr.balance td.corr input { width: 6rem; margin-left: .3rem; }
+tr.balance td.corr input.invalid { outline: 2px solid var(--minus); outline-offset: -1px; }
 .plus { color: var(--plus); }
 .minus { color: var(--minus); }
 table.std tfoot td { font-weight: 700; border-top: 2px solid #ccc; }

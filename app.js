@@ -223,7 +223,9 @@ async function render() {
   $("weekLabel").textContent =
     `KW ${isoWeek(weekStart)} · ${fmtDate(days[0])} – ${fmtDate(days[6])}`;
   $("weeklyHours").value = data.settings.weekly_hours;
-  $("weekCorr").value = (data.corrections || {})[iso(weekStart)] ?? "";
+  $("weekCorr").value = fmtCorr((data.corrections || {})[iso(weekStart)]);
+  $("weekCorr").classList.remove("invalid");
+  $("weekCorr").title = "";
 
   const body = $("weekBody");
   body.innerHTML = "";
@@ -255,8 +257,10 @@ async function render() {
       <td class="vac hol"><input type="checkbox" data-f="holiday" ${hol || manualHol ? "checked" : ""} ${hol ? "disabled" : ""}
           title="${hol ? `Gesetzlicher Feiertag: ${esc(hol)}` : "Als Feiertag behandeln (Soll = 0)"}"></td>
       <td class="soll"></td><td class="ist"></td><td class="diff"></td>
-      <td class="comment"><input type="text" data-f="comment" placeholder="Kommentar…"></td>`;
+      <td class="comment"><input type="text" data-f="comment" placeholder="Kommentar…">
+        <input type="text" data-f="comment2" class="c2" placeholder="2. Kommentar…"></td>`;
     tr.querySelector('[data-f="comment"]').value = entry.comment || "";
+    tr.querySelector('[data-f="comment2"]').value = entry.comment2 || "";
     body.appendChild(tr);
   });
   recalc();
@@ -297,13 +301,39 @@ function recalc() {
   $("balNow").className = signClass(b.now);
 }
 
+// Stunden-Eingabe in Stunden:Minuten. Akzeptiert z. B. "3:30", "-8:00", "3h30m", "3h", "45m", "-1,5".
+// Liefert Stunden als Zahl, null für leer, NaN für ungültig.
+function parseHM(text) {
+  let s = String(text || "").trim().replace(/\s+/g, "").replace(/^−/, "-").toLowerCase();
+  if (!s) return null;
+  let sign = 1;
+  if (s[0] === "-" || s[0] === "+") { if (s[0] === "-") sign = -1; s = s.slice(1); }
+  let m;
+  if ((m = /^(\d{1,3}):([0-5]?\d)$/.exec(s))) return sign * (Number(m[1]) + Number(m[2]) / 60);
+  if ((m = /^(\d{1,3})h(?:([0-5]?\d)(?:m|min)?)?$/.exec(s))) return sign * (Number(m[1]) + Number(m[2] || 0) / 60);
+  if ((m = /^([0-5]?\d)(?:m|min)$/.exec(s))) return sign * (Number(m[1]) / 60);
+  if ((m = /^(\d{1,3})(?:[.,](\d+))?$/.exec(s))) return sign * Number(`${m[1]}.${m[2] || 0}`);
+  return NaN;
+}
+function fmtCorr(hours) { return hours ? fmtH(hours, true).replace("−", "-") : ""; }
+
 function onCorrInput(ev) {
   const ws = iso(weekStart);
+  const v = parseHM(ev.target.value);
+  const invalid = Number.isNaN(v);
+  ev.target.classList.toggle("invalid", invalid);
+  ev.target.title = invalid ? "Bitte als Stunden:Minuten eingeben, z. B. 3:30 oder -8:00" : "";
+  if (invalid) return;
   data.corrections = data.corrections || {};
-  if (ev.target.value === "") delete data.corrections[ws];
-  else data.corrections[ws] = Number(ev.target.value);
+  if (!v) delete data.corrections[ws];
+  else data.corrections[ws] = Math.round(v * 60) / 60;
   markDirty();
   recalc();
+}
+// Nach der Eingabe einheitlich als Stunden:Minuten anzeigen
+function onCorrChange(ev) {
+  if (ev.target.classList.contains("invalid")) return;
+  ev.target.value = fmtCorr((data.corrections || {})[iso(weekStart)]);
 }
 
 function onTableInput(ev) {
@@ -339,8 +369,9 @@ function onTableInput(ev) {
   } else {
     entry[f] = input.value;
     if ((f === "from2" || f === "to2") && !entry.from2 && !entry.to2) { delete entry.from2; delete entry.to2; }
+    if (f === "comment2" && !entry.comment2) delete entry.comment2;
   }
-  if (!hasTimes(entry) && !entry.comment && !entry.vacation && !entry.holiday) {
+  if (!hasTimes(entry) && !entry.comment && !entry.comment2 && !entry.vacation && !entry.holiday) {
     delete data.entries[key];
   }
   markDirty();
@@ -524,7 +555,7 @@ function printWeekBlock(monday, month) {
       <td>${anyHol ? "&#10003;" : ""}</td>
       <td>${fmtH(soll)}</td><td>${hasWork(e) ? fmtH(ist) : ""}</td>
       <td class="diff ${signClass(diff)}">${hasWork(e) || soll ? fmtH(diff, true) : ""}</td>
-      <td class="p-comment">${esc(e.comment)}</td></tr>`;
+      <td class="p-comment">${[e.comment, e.comment2].filter(Boolean).map(esc).join("<br>")}</td></tr>`;
   }
   const sDiff = sIst - sSoll;
   return `<div class="p-week">
@@ -836,6 +867,7 @@ async function init() {
   };
   $("weekBody").addEventListener("input", onTableInput);
   $("weekCorr").addEventListener("input", onCorrInput);
+  $("weekCorr").addEventListener("change", onCorrChange);
 
   $("settingsBtn").onclick = openSettings;
   $("dlgWeekly").oninput = updateDlgSoll;
