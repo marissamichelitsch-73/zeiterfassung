@@ -146,7 +146,7 @@ tr.summary td {
 tr.balance td { background: #eef4ff; font-weight: 700; }
 tr.balance td.corr { font-weight: 400; text-align: left; }
 tr.balance td.corr input { width: 6rem; margin-left: .3rem; }
-tr.balance td.corr input.invalid { outline: 2px solid var(--minus); outline-offset: -1px; }
+#dlgCarry.invalid, tr.balance td.corr input.invalid { outline: 2px solid var(--minus); outline-offset: -1px; }
 .plus { color: var(--plus); }
 .minus { color: var(--minus); }
 table.std tfoot td { font-weight: 700; border-top: 2px solid #ccc; }

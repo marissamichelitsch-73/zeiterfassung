@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Zeiterfassung">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body class="booting">
   <section id="authView" class="auth">
@@ -129,10 +129,10 @@
         <tfoot><tr><td colspan="6">Summe Standardzeiten</td><td id="dlgStdSum"></td></tr></tfoot>
       </table>
       <div class="dlg-row">
-        <label>Anfangs-Übertrag Überstunden (h)
-          <input type="number" id="dlgCarry" step="0.25">
+        <label title="Stunden:Minuten, z. B. 12:30 oder -3:15 (auch 12h30m möglich)">Anfangs-Übertrag Überstunden (h:mm)
+          <input type="text" id="dlgCarry" autocomplete="off" placeholder="z. B. 12:30" style="width: 6rem">
         </label>
-        <span class="hint">z. B. Saldo aus bisheriger Zeiterfassung</span>
+        <span class="hint">z. B. Saldo aus bisheriger Zeiterfassung, negativ = Fehlstunden (-3:15)</span>
       </div>
       <div class="dlg-actions">
         <button value="cancel" formnovalidate>Abbrechen</button>
@@ -173,8 +173,8 @@
   </dialog>
 
   <!-- ?v=… bei jeder Änderung erhöhen (auch CACHE in sw.js), damit Browser die neuen Dateien laden -->
-  <script src="config.js?v=8"></script>
-  <script src="storage.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="config.js?v=9"></script>
+  <script src="storage.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>

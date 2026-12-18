@@ -417,7 +417,9 @@ function openSettings() {
   const s = data.settings;
   $("dlgWeekly").value = s.weekly_hours;
   $("dlgStart").value = s.default_start || "08:00";
-  $("dlgCarry").value = s.carry_initial || 0;
+  $("dlgCarry").value = fmtCorr(Number(s.carry_initial || 0));
+  $("dlgCarry").setCustomValidity("");
+  $("dlgCarry").classList.remove("invalid");
   const stdDays = Array.isArray(s.std_days) ? s.std_days
     : s.standard.some((st) => st && st.from && st.to)
       ? s.standard.map((st) => !!(st && st.from && st.to))
@@ -479,7 +481,8 @@ function clearStdTimes() {
 function saveSettingsFromDialog() {
   const s = data.settings;
   s.weekly_hours = Number($("dlgWeekly").value || 0);
-  s.carry_initial = Number($("dlgCarry").value || 0);
+  const carry = parseHM($("dlgCarry").value);
+  if (!Number.isNaN(carry)) s.carry_initial = carry ? Math.round(carry * 60) / 60 : 0;
   s.std_days = dlgStdDays();
   delete s.work_days;
   s.default_start = $("dlgStart").value;
@@ -871,6 +874,16 @@ async function init() {
 
   $("settingsBtn").onclick = openSettings;
   $("dlgWeekly").oninput = updateDlgSoll;
+  // Anfangs-Übertrag in Stunden:Minuten; ungültige Eingabe verhindert „Übernehmen“
+  $("dlgCarry").oninput = (e) => {
+    const bad = Number.isNaN(parseHM(e.target.value));
+    e.target.setCustomValidity(bad ? "Bitte als Stunden:Minuten eingeben, z. B. 12:30 oder -3:15" : "");
+    e.target.classList.toggle("invalid", bad);
+  };
+  $("dlgCarry").onchange = (e) => {
+    const v = parseHM(e.target.value);
+    if (!Number.isNaN(v)) e.target.value = fmtCorr(v || 0);
+  };
   $("dlgStdBody").addEventListener("input", updateDlgSoll);
   $("dlgStdBody").addEventListener("change", (e) => {
     if (e.target.dataset.f === "workday") generateStdTimes();
