@@ -1,85 +1,67 @@
-# Zeiterfassung auf Hostinger einrichten
+# Einrichtung: Supabase + Hostinger
 
-Die App besteht aus der Web-Oberfläche (HTML/JS/CSS) und einer kleinen PHP-Schnittstelle (`api/`),
-die die Daten jeder Person in einer MySQL-Datenbank speichert. Beides läuft auf normalem
-Hostinger-Webhosting (Premium/Business).
+Die Zeiterfassung besteht aus zwei Teilen:
 
-> **Vorher: alte Daten sichern!** Wenn du die Zeiterfassung bisher schon verwendet hast, öffne die
-> **alte** Version, klicke auf den Speicherort-Knopf → **„JSON exportieren“** und hebe die Datei auf.
-> Die Daten lagen bisher nur im Browser bzw. in Google Drive und werden nicht automatisch übernommen.
+- **Supabase** (kostenlos): Anmeldung und Datenbank.
+- **Hostinger**: liefert nur die Seite aus (zeit.michelitsch.org), automatisch aus GitHub.
 
-## 1. Datenbank anlegen
+## 1. Supabase-Projekt anlegen
 
-1. hPanel → **Websites** → bei deiner Domain **Dashboard** → links **Datenbanken → Verwaltung**.
-2. Neue MySQL-Datenbank anlegen: Datenbankname (z. B. `zeiterfassung`), Benutzername und ein
-   **starkes Passwort** vergeben. Hostinger setzt ein Präfix davor (z. B. `u123456789_zeiterfassung`).
-3. Notiere dir **Datenbankname, Benutzername und Passwort** jeweils *mit* Präfix.
+1. Auf <https://supabase.com> mit dem GitHub-Konto anmelden → **New project**.
+2. Name z. B. `zeiterfassung`, ein Datenbank-Passwort vergeben (gut aufheben, wird von der App nicht
+   gebraucht), Region **Central EU (Frankfurt)** → **Create new project**. Dauert 1–2 Minuten.
 
-## 2. Tabellen anlegen
+## 2. Datenbank einrichten
 
-1. In der Datenbank-Liste bei deiner neuen Datenbank auf **phpMyAdmin öffnen** klicken.
-2. Links die Datenbank auswählen → Reiter **Importieren** → Datei
-   [`db/schema.sql`](db/schema.sql) auswählen (auf GitHub öffnen → „Download raw file“) → **Importieren**.
-   Alternativ: Reiter **SQL**, den Inhalt von `schema.sql` einfügen und **OK** klicken.
-3. Danach gibt es vier Tabellen: `users`, `user_data`, `auth_tokens`, `login_attempts`.
+1. Links **SQL Editor** → **New query**.
+2. Den Inhalt von [`supabase/schema.sql`](supabase/schema.sql) hineinkopieren.
+3. In der Zeile mit `HIER-EINLADUNGSCODE-EINTRAGEN` deinen eigenen Einladungscode eintragen
+   (z. B. `Sommer-2027-xyz`). Nur wer diesen Code kennt, kann sich registrieren.
+4. **Run** klicken → unten muss „Success“ stehen.
 
-## 3. Code per Git bereitstellen
+Einladungscode später ändern oder Registrierung schließen: im SQL Editor ausführen
+```sql
+update public.app_config set value = 'NEUER-CODE' where key = 'invite_code';  -- '' = geschlossen
+```
 
-1. hPanel → Website-**Dashboard** → **Erweitert → Git**.
-2. Repository: `https://github.com/marissamichelitsch-73/zeiterfassung.git`, Branch: `main`,
-   Verzeichnis: leer lassen (= `public_html`). **Erstellen**, dann **Bereitstellen**.
-   - Das Zielverzeichnis muss leer sein. Liegt dort noch die Hostinger-Standardseite
-     (`default.php` o. ä.), diese vorher im **Dateimanager** löschen.
-   - Soll die Zeiterfassung in einem Unterordner laufen (z. B. `deinedomain.at/zeit`), als
-     Verzeichnis `zeit` eintragen.
-3. Optional **Automatische Bereitstellung** aktivieren: Hostinger zeigt eine Webhook-URL an, die du auf
-   GitHub unter *Settings → Webhooks* einträgst. Dann wird jede Änderung auf `main` automatisch übernommen.
-   Ohne Webhook nach jeder Änderung in hPanel auf **Bereitstellen** klicken.
+## 3. Anmeldung einstellen
 
-## 4. Zugangsdaten eintragen (`zeiterfassung-config.php`)
+1. Links **Authentication** → **Sign In / Providers** → **Email**:
+   **Confirm email** ausschalten → **Save**.
+   (Der kostenlose Supabase-Mailversand schickt nur an Mitglieder des Projekts – andere Personen würden
+   die Bestätigungs-Mail nie bekommen. Der Einladungscode schützt die Registrierung.)
+2. **Authentication** → **URL Configuration**: **Site URL** = `https://zeit.michelitsch.org` → **Save**.
 
-Die Zugangsdaten liegen **neben** `public_html`, nicht darin. Grund: Die automatische
-Git-Bereitstellung ersetzt bei jedem Push den ganzen Inhalt von `public_html` – eine Datei dort
-würde jedes Mal gelöscht. Außerhalb von `public_html` ist sie außerdem im Web nie abrufbar.
+## 4. App mit Supabase verbinden (`config.js`)
 
-1. hPanel → **Dateimanager** → in den Ordner `domains/<deine-domain>/` (eine Ebene **über** `public_html`).
-2. Neue Datei **`zeiterfassung-config.php`** anlegen und den Inhalt von
-   [`api/config.sample.php`](api/config.sample.php) hineinkopieren.
-3. Ausfüllen:
-   - `db_name`, `db_user`, `db_pass`: die Werte aus Schritt 1 (mit Präfix). `db_host` bleibt `localhost`.
-   - `invite_code`: ein Code, den du an die Personen weitergibst, die sich registrieren dürfen
-     (z. B. `Sommer-2027-xyz`). Wenn alle registriert sind, kannst du ihn wieder auf `''` setzen.
-4. Speichern. Die Datei ist **nicht** im Git-Repository und darf dort auch nie landen.
+1. Links **Project Settings** (Zahnrad) → **API** bzw. **Data API** / **API Keys**.
+2. Die **Project URL** (`https://….supabase.co`) und den **anon public** bzw. **publishable** Schlüssel
+   kopieren.
+3. In [`config.js`](config.js) eintragen. Diese beiden Werte sind öffentlich und dürfen auf GitHub stehen.
 
-(Ohne automatische Bereitstellung funktioniert alternativ auch `public_html/api/config.php`.)
+> ⚠️ Den **service_role**- bzw. **secret**-Schlüssel **niemals** in `config.js` oder sonst irgendwo
+> eintragen – er hätte Zugriff auf alle Daten. Die App verweigert den Start, falls er dort steht.
 
-## 5. SSL und PHP-Version
+## 5. Hostinger
 
-- **Sicherheit → SSL**: kostenloses Zertifikat für die Domain aktivieren (die App leitet automatisch
-  auf `https://` um – ohne Zertifikat geht das nicht).
-- **Erweitert → PHP-Konfiguration**: PHP **8.1 oder neuer** wählen.
+Hostinger holt sich bei jeder Änderung auf GitHub (`main`) automatisch die neuen Dateien
+(hPanel → Website → **GIT**, automatische Bereitstellung). Es ist nichts weiter einzurichten –
+PHP und die MySQL-Datenbank werden nicht mehr gebraucht.
 
-## 6. Testen
+Hinweis: Die Bereitstellung ersetzt den kompletten Ordner `public_html`. Dateien, die nur dort und nicht
+auf GitHub liegen, werden dabei gelöscht.
 
-1. `https://deinedomain.at/api/index.php?action=me` öffnen. Erwartet:
-   `{"error":"Nicht angemeldet"}` – dann funktionieren PHP und Datenbank.
-   - `api/config.php fehlt` → Schritt 4.
-   - `Datenbank nicht erreichbar` → Name/Benutzer/Passwort in `config.php` prüfen.
-2. `https://deinedomain.at/` öffnen → **Registrieren** → Name, E-Mail, Passwort, Einladungscode.
-3. Alte Daten übernehmen: oben auf **👤 Name** → **JSON importieren** → exportierte Datei wählen →
-   **Speichern**.
+## 6. Konto anlegen und alte Daten übernehmen
 
-## Gut zu wissen
+1. `https://zeit.michelitsch.org` öffnen → **Registrieren** (Name, E-Mail, Passwort, Einladungscode).
+2. Daten aus einer früheren Version: **👤** → **JSON importieren** → Sicherungsdatei wählen → **Speichern**.
 
-- **Mehrere Geräte:** Einfach auf jedem Gerät anmelden. Wird auf zwei Geräten gleichzeitig geändert,
-  fragt die App beim Speichern, welche Version gelten soll.
-- **Offline:** Ohne Internet kann weitergearbeitet werden; Änderungen werden lokal gespeichert
-  (Symbol ⟳ beim Namen) und beim nächsten Speichern mit Verbindung hochgeladen.
-- **Abmelden** löscht die lokale Kopie auf dem Gerät – wichtig auf gemeinsam genutzten Computern.
-- **Passwort vergessen:** Es gibt (noch) keine E-Mail-Funktion. Als Betreuerin kannst du in phpMyAdmin
-  die Zeile der Person in `users` löschen (dann sind auch ihre Daten weg) oder ihr ein neues Passwort
-  setzen: in PHP `password_hash('neuesPasswort', PASSWORD_DEFAULT)` erzeugen und in `password_hash` eintragen.
-- **Sicherung:** Hostinger erstellt automatische Backups (hPanel → **Dateien → Backups**, dort auch
-  Datenbank-Backups). Zusätzlich kann jede Person ihre Daten als JSON exportieren.
-- **GitHub Pages:** Falls die alte Version bisher über GitHub Pages lief, dort danach abschalten
-  (*Settings → Pages*), denn ohne PHP-Server funktioniert die neue Version dort nicht.
+## Sicherung
+
+Der Knopf **💾 JSON-Sicherung** lädt alle eigenen Daten als Datei herunter
+(`zeiterfassung-JJJJ-MM-TT_hh-mm.json`). Über **👤 → JSON importieren** lässt sie sich jederzeit
+wieder einspielen. Supabase sichert die Datenbank zusätzlich selbst (kostenloser Plan: tägliche
+Sicherungen der letzten Tage).
+
+Hinweis zum kostenlosen Plan: Ein Supabase-Projekt, das 7 Tage lang gar nicht benutzt wurde, wird
+pausiert und muss dann im Supabase-Dashboard mit einem Klick wieder gestartet werden.

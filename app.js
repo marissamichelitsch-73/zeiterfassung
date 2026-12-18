@@ -49,18 +49,34 @@ function dailySoll(dow) {
   return dow >= 0 && dow < WORK_DAYS ? Number(data.settings.weekly_hours || 0) / WORK_DAYS : 0;
 }
 function sollFor(dateStr, dow) { return holidays[dateStr] ? 0 : dailySoll(dow); }
-function istFor(entry) {
-  if (!entry || !entry.from || !entry.to) return 0;
-  let diff = toMin(entry.to) - toMin(entry.from);
+// Dauer eines Zeitraums in Stunden (0, wenn unvollständig)
+function spanHours(from, to) {
+  if (!from || !to) return 0;
+  let diff = toMin(to) - toMin(from);
   if (diff < 0) diff += 1440; // über Mitternacht
   return diff / 60;
+}
+// Pro Tag sind zwei Zeitbuchungen möglich (from/to und from2/to2); die Zeit dazwischen zählt nicht.
+function istFor(entry) {
+  if (!entry) return 0;
+  return spanHours(entry.from, entry.to) + spanHours(entry.from2, entry.to2);
 }
 // Urlaubstage zählen immer mit dem normalen Tages-Soll
 function istForDay(key, dow) {
   const entry = data.entries[key];
   return entry && entry.vacation ? sollFor(key, dow) : istFor(entry);
 }
-function hasWork(entry) { return !!(entry && ((entry.from && entry.to) || entry.vacation)); }
+function hasTimes(e) { return !!(e && (e.from || e.to || e.from2 || e.to2)); }
+function hasWork(entry) {
+  return !!(entry && ((entry.from && entry.to) || (entry.from2 && entry.to2) || entry.vacation));
+}
+// Überschneiden sich die beiden Buchungen eines Tages? (nur innerhalb desselben Tages geprüft)
+function bookingsOverlap(e) {
+  if (!e || !e.from || !e.to || !e.from2 || !e.to2) return false;
+  const [a1, a2, b1, b2] = [e.from, e.to, e.from2, e.to2].map(toMin);
+  if (a2 <= a1 || b2 <= b1) return false; // über Mitternacht: keine Prüfung
+  return a1 < b2 && b1 < a2;
+}
 
 /* Saldo: Anfangs-Übertrag + Differenzen ab Montag der Woche des ersten Eintrags + Korrekturen.
    Es werden immer ganze Wochen gezählt: alle Wochen bis inkl. der aktuellen,
@@ -227,6 +243,8 @@ async function render() {
       <td>${fmtDate(d)}</td>
       <td><input type="time" data-f="from" value="${esc(entry.from)}" ${vac ? "disabled" : ""}></td>
       <td><input type="time" data-f="to" value="${esc(entry.to)}" ${vac ? "disabled" : ""}></td>
+      <td class="b2"><input type="time" data-f="from2" value="${esc(entry.from2)}" ${vac ? "disabled" : ""} title="2. Buchung: Von"></td>
+      <td class="b2"><input type="time" data-f="to2" value="${esc(entry.to2)}" ${vac ? "disabled" : ""} title="2. Buchung: Bis"></td>
       <td class="vac"><input type="checkbox" data-f="vacation" ${vac ? "checked" : ""} ${vacAllowed ? "" : "disabled"}
           title="${vacAllowed ? "Urlaubstag (zählt mit Tages-Sollarbeitszeit)" : "An Feiertagen / arbeitsfreien Tagen nicht möglich"}"></td>
       <td class="soll"></td><td class="ist"></td><td class="diff"></td>
@@ -247,6 +265,11 @@ function recalc() {
     const hasTime = hasWork(entry);
     const diff = ist - soll;
     sSoll += soll; sIst += ist;
+    const overlap = bookingsOverlap(entry);
+    tr.classList.toggle("overlap", overlap);
+    tr.querySelectorAll("td.b2 input").forEach((i) => {
+      i.title = overlap ? "Die 2. Buchung überschneidet sich mit der ersten!" : `2. Buchung: ${i.dataset.f === "from2" ? "Von" : "Bis"}`;
+    });
     tr.querySelector(".soll").textContent = fmtH(soll);
     tr.querySelector(".ist").textContent = hasTime ? fmtH(ist) : "";
     const dc = tr.querySelector(".diff");
@@ -289,6 +312,8 @@ function onTableInput(ev) {
       entry.vacation = true;
       entry.from = fromMin(start);
       entry.to = fromMin(start + sollFor(key, Number(tr.dataset.dow)) * 60);
+      delete entry.from2;
+      delete entry.to2;
     } else {
       delete entry.vacation;
       entry.from = "";
@@ -296,8 +321,9 @@ function onTableInput(ev) {
     }
   } else {
     entry[f] = input.value;
+    if ((f === "from2" || f === "to2") && !entry.from2 && !entry.to2) { delete entry.from2; delete entry.to2; }
   }
-  if (!entry.from && !entry.to && !entry.comment && !entry.vacation) {
+  if (!hasTimes(entry) && !entry.comment && !entry.vacation) {
     delete data.entries[key];
   }
   markDirty();
@@ -319,7 +345,7 @@ function applyStandardToWeek() {
     const std = data.settings.standard[dow];
     if (holidays[key] || !std || !std.from || !std.to) continue;
     const entry = data.entries[key] || (data.entries[key] = {});
-    if (entry.from || entry.to) continue; // vorhandene Einträge nicht überschreiben
+    if (hasTimes(entry)) continue; // vorhandene Einträge nicht überschreiben
     entry.from = std.from; entry.to = std.to;
     delete entry.pause;
     count++;
@@ -474,6 +500,7 @@ function printWeekBlock(monday, month) {
     rows += `<tr class="${cls}">
       <td class="day">${DAY_NAMES[dow]}${hol ? `<span class="hol-name">${esc(hol)}</span>` : ""}</td>
       <td>${fmtDate(d)}</td><td>${esc(e.from)}</td><td>${esc(e.to)}</td>
+      <td>${esc(e.from2)}</td><td>${esc(e.to2)}</td>
       <td>${e.vacation ? "&#10003;" : ""}</td>
       <td>${fmtH(soll)}</td><td>${hasWork(e) ? fmtH(ist) : ""}</td>
       <td class="diff ${signClass(diff)}">${hasWork(e) || soll ? fmtH(diff, true) : ""}</td>
@@ -483,15 +510,15 @@ function printWeekBlock(monday, month) {
   return `<div class="p-week">
     <h3>KW ${isoWeek(monday)} · ${fmtDate(monday)} – ${fmtDate(addDays(monday, 6))}</h3>
     <table class="week">
-      <thead><tr><th>Tag</th><th>Datum</th><th>Von</th><th>Bis</th><th>Urlaub</th>
+      <thead><tr><th>Tag</th><th>Datum</th><th>Von</th><th>Bis</th><th>Von 2</th><th>Bis 2</th><th>Urlaub</th>
         <th>Soll</th><th>Ist</th><th>Differenz</th><th>Kommentar</th></tr></thead>
       <tbody>${rows}</tbody>
       <tfoot>
-        <tr class="summary"><td colspan="5">Summe Woche</td>
+        <tr class="summary"><td colspan="7">Summe Woche</td>
           <td>Soll ${fmtH(sSoll)}</td><td>Ist ${fmtH(sIst)}</td>
           <td class="${signClass(sDiff)}">${sDiff >= 0 ? "Überstunden" : "Fehlstunden"} ${fmtH(sDiff, true)}</td>
           <td class="note">Wochenstunden ${Number(data.settings.weekly_hours || 0)} h · Mo–Fr · ${fmtH(dailySoll(0))} / Tag</td></tr>
-        <tr class="balance"><td colspan="5">Überstunden-Saldo</td>
+        <tr class="balance"><td colspan="7">Überstunden-Saldo</td>
           <td colspan="2">Übertrag <span class="${signClass(b.prev)}">${fmtH(b.prev, true)}</span></td>
           <td>Saldo <span class="${signClass(b.now)}">${fmtH(b.now, true)}</span></td>
           <td class="corr">${b.corr ? `Korrektur diese Woche ${fmtH(b.corr, true)}` : ""}</td></tr>
@@ -585,8 +612,17 @@ async function submitAuth(ev) {
   $("authSubmit").disabled = true;
   try {
     const email = $("authEmail").value.trim(), password = $("authPass").value;
-    if (authRegister) await Store.register($("authName").value.trim(), email, password, $("authCode").value.trim());
-    else await Store.login(email, password);
+    if (authRegister) {
+      const r = await Store.register($("authName").value.trim(), email, password, $("authCode").value.trim());
+      if (r.confirm) {
+        setAuthMode(false);
+        $("authPass").value = "";
+        $("authError").textContent = "Fast geschafft: Bitte klicke auf den Link in der Bestätigungs-Mail, danach kannst du dich anmelden.";
+        return;
+      }
+    } else {
+      await Store.login(email, password);
+    }
     $("authPass").value = "";
     $("authCode").value = "";
     await startApp();
@@ -652,13 +688,31 @@ async function logout() {
   dirty = false;
   showLogin();
 }
+// Lokale Sicherung: alle Daten (inkl. noch nicht gespeicherter Änderungen) als JSON-Datei herunterladen
 function exportJson() {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  if (!data) return;
+  const now = new Date();
+  const stamp = `${iso(now)}_${pad(now.getHours())}-${pad(now.getMinutes())}`;
+  const blob = new Blob([JSON.stringify({ ...data, exported_at: now.toISOString() }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `zeiterfassung-${iso(new Date())}.json`;
+  a.download = `zeiterfassung-${stamp}.json`;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  try { localStorage.setItem("ze.lastBackup", now.toISOString()); } catch { /* egal */ }
+  updateBackupHint();
+  if (!dirty) setStatus(`Sicherung heruntergeladen (${a.download})`);
+}
+function updateBackupHint() {
+  const last = localStorage.getItem("ze.lastBackup");
+  const d = last ? new Date(last) : null;
+  $("backupBtn").title = "Alle Daten als JSON-Datei auf diesem Gerät sichern (Download)" +
+    (d ? `\nLetzte Sicherung: ${fmtDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}` : "\nNoch keine Sicherung auf diesem Gerät");
+  $("lastBackup").textContent = d
+    ? `Letzte Sicherung auf diesem Gerät: ${fmtDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    : "Auf diesem Gerät wurde noch keine Sicherung heruntergeladen.";
 }
 function importJson(file) {
   if (!file) return;
@@ -685,6 +739,8 @@ async function init() {
   $("pwSave").onclick = changePassword;
   $("accLogout").onclick = logout;
   $("stExport").onclick = exportJson;
+  $("backupBtn").onclick = exportJson;
+  updateBackupHint();
   $("stImport").onclick = () => $("stImportFile").click();
   $("stImportFile").onchange = (e) => { importJson(e.target.files[0]); e.target.value = ""; $("accountDlg").close(); };
 

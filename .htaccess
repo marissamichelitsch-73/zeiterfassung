@@ -11,7 +11,7 @@ DirectoryIndex index.html
 
   # Git-Ordner (bei Git-Bereitstellung vorhanden), Datenbank-Schema und Doku nicht ausliefern
   RewriteRule (^|/)\.git(/|$) - [F,L]
-  RewriteRule (^|/)db/ - [F,L]
+  RewriteRule (^|/)(db|api|supabase)/ - [F,L]
   RewriteRule (^|/)(README|ANLEITUNG)\.md$ - [F,L]
   RewriteRule (^|/)\.gitignore$ - [F,L]
 </IfModule>

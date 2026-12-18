@@ -53,6 +53,7 @@
         <button id="applyStdBtn" title="Standardzeiten in leere Tage dieser Woche eintragen">Standard übernehmen</button>
         <button id="clearWeekBtn" title="Alle Einträge und Kommentare dieser Woche löschen">Woche leeren</button>
         <button id="saveBtn" class="primary">Speichern</button>
+        <button id="backupBtn" title="Alle Daten als JSON-Datei auf diesem Gerät sichern (Download)">💾 JSON-Sicherung</button>
         <button id="accountBtn" title="Konto, Passwort, Export/Import, Abmelden"></button>
         <button id="printWeekBtn" title="Angezeigte Woche drucken">Drucken Woche</button>
         <button id="printMonthBtn" title="Monat der angezeigten Woche drucken">Drucken Monat</button>
@@ -71,19 +72,20 @@
     <table class="week">
       <thead>
         <tr>
-          <th>Tag</th><th>Datum</th><th>Von</th><th>Bis</th><th>Urlaub</th>
-          <th>Soll</th><th>Ist</th><th>Differenz</th><th>Kommentar</th>
+          <th>Tag</th><th>Datum</th><th>Von</th><th>Bis</th>
+          <th class="b2" title="Zweite Zeitbuchung am selben Tag (optional)">Von 2</th><th class="b2" title="Zweite Zeitbuchung am selben Tag (optional)">Bis 2</th>
+          <th>Urlaub</th><th>Soll</th><th>Ist</th><th>Differenz</th><th>Kommentar</th>
         </tr>
       </thead>
       <tbody id="weekBody"></tbody>
       <tfoot>
         <tr class="summary">
-          <td colspan="5">Summe Woche</td>
+          <td colspan="7">Summe Woche</td>
           <td id="sumSoll"></td><td id="sumIst"></td><td id="sumDiff"></td>
           <td id="sumNote"></td>
         </tr>
         <tr class="balance">
-          <td colspan="5">Überstunden-Saldo</td>
+          <td colspan="7">Überstunden-Saldo</td>
           <td colspan="2" title="Anfangs-Übertrag + alle Vorwochen (ab der Woche des ersten Eintrags) inkl. Korrekturen">Übertrag <span id="balPrev"></span></td>
           <td title="Saldo nach dieser Woche inkl. Korrektur">Saldo <span id="balNow"></span></td>
           <td class="corr">
@@ -153,10 +155,10 @@
       </fieldset>
 
       <div class="dlg-row">
-        <button type="button" id="stExport">JSON exportieren</button>
+        <button type="button" id="stExport">JSON-Sicherung herunterladen</button>
         <button type="button" id="stImport">JSON importieren</button>
         <input type="file" id="stImportFile" accept="application/json,.json" hidden>
-        <span class="hint">Sicherungskopie bzw. Übernahme von Daten aus der früheren Version</span>
+        <span class="hint" id="lastBackup">Sicherungskopie auf diesem Gerät bzw. Übernahme von Daten aus einer früheren Version</span>
       </div>
       <div class="dlg-actions">
         <button type="button" id="accLogout">Abmelden</button>
@@ -165,6 +167,7 @@
     </form>
   </dialog>
 
+  <script src="config.js"></script>
   <script src="storage.js"></script>
   <script src="app.js"></script>
 </body>

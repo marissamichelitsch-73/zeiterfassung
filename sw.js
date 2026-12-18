@@ -1,7 +1,7 @@
 // Service Worker: App-Dateien offline verfügbar machen (Netzwerk zuerst, sonst Cache).
-const CACHE = "zeiterfassung-v4";
+const CACHE = "zeiterfassung-v5";
 const ASSETS = [
-  "./", "index.html", "style.css", "app.js", "storage.js",
+  "./", "index.html", "style.css", "app.js", "storage.js", "config.js",
   "manifest.json",
   "icons/icon-192.png", "icons/icon-512.png",
 ];
@@ -20,8 +20,8 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  // Nur eigene App-Dateien; die Server-API (Daten, Anmeldung) nie aus dem Cache
-  if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.includes("/api/")) return;
+  // Nur eigene App-Dateien; Supabase (Daten, Anmeldung) liegt auf einer anderen Adresse und wird nie gecacht
+  if (e.request.method !== "GET" || url.origin !== location.origin) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {
