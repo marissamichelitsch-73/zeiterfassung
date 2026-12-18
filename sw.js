@@ -1,5 +1,5 @@
 // Service Worker: App-Dateien offline verfügbar machen (Netzwerk zuerst, sonst Cache).
-const CACHE = "zeiterfassung-v5";
+const CACHE = "zeiterfassung-v6";
 const ASSETS = [
   "./", "index.html", "style.css", "app.js", "storage.js", "config.js",
   "manifest.json",

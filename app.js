@@ -241,10 +241,10 @@ async function render() {
     tr.innerHTML = `
       <td class="day">${DAY_NAMES[dow]}${hol ? `<span class="hol-name">${hol}</span>` : ""}</td>
       <td>${fmtDate(d)}</td>
-      <td><input type="time" data-f="from" value="${esc(entry.from)}" ${vac ? "disabled" : ""}></td>
-      <td><input type="time" data-f="to" value="${esc(entry.to)}" ${vac ? "disabled" : ""}></td>
-      <td class="b2"><input type="time" data-f="from2" value="${esc(entry.from2)}" ${vac ? "disabled" : ""} title="2. Buchung: Von"></td>
-      <td class="b2"><input type="time" data-f="to2" value="${esc(entry.to2)}" ${vac ? "disabled" : ""} title="2. Buchung: Bis"></td>
+      <td class="times"><input type="time" data-f="from" value="${esc(entry.from)}" ${vac ? "disabled" : ""} title="1. Buchung: Von">
+        <input type="time" class="b2" data-f="from2" value="${esc(entry.from2)}" ${vac ? "disabled" : ""} title="2. Buchung: Von"></td>
+      <td class="times"><input type="time" data-f="to" value="${esc(entry.to)}" ${vac ? "disabled" : ""} title="1. Buchung: Bis">
+        <input type="time" class="b2" data-f="to2" value="${esc(entry.to2)}" ${vac ? "disabled" : ""} title="2. Buchung: Bis"></td>
       <td class="vac"><input type="checkbox" data-f="vacation" ${vac ? "checked" : ""} ${vacAllowed ? "" : "disabled"}
           title="${vacAllowed ? "Urlaubstag (zählt mit Tages-Sollarbeitszeit)" : "An Feiertagen / arbeitsfreien Tagen nicht möglich"}"></td>
       <td class="soll"></td><td class="ist"></td><td class="diff"></td>
@@ -267,7 +267,7 @@ function recalc() {
     sSoll += soll; sIst += ist;
     const overlap = bookingsOverlap(entry);
     tr.classList.toggle("overlap", overlap);
-    tr.querySelectorAll("td.b2 input").forEach((i) => {
+    tr.querySelectorAll("input.b2").forEach((i) => {
       i.title = overlap ? "Die 2. Buchung überschneidet sich mit der ersten!" : `2. Buchung: ${i.dataset.f === "from2" ? "Von" : "Bis"}`;
     });
     tr.querySelector(".soll").textContent = fmtH(soll);
@@ -499,8 +499,9 @@ function printWeekBlock(monday, month) {
     if (month != null && d.getMonth() !== month) cls += " outside";
     rows += `<tr class="${cls}">
       <td class="day">${DAY_NAMES[dow]}${hol ? `<span class="hol-name">${esc(hol)}</span>` : ""}</td>
-      <td>${fmtDate(d)}</td><td>${esc(e.from)}</td><td>${esc(e.to)}</td>
-      <td>${esc(e.from2)}</td><td>${esc(e.to2)}</td>
+      <td>${fmtDate(d)}</td>
+      <td>${esc(e.from)}${e.from2 || e.to2 ? `<br>${esc(e.from2)}` : ""}</td>
+      <td>${esc(e.to)}${e.from2 || e.to2 ? `<br>${esc(e.to2)}` : ""}</td>
       <td>${e.vacation ? "&#10003;" : ""}</td>
       <td>${fmtH(soll)}</td><td>${hasWork(e) ? fmtH(ist) : ""}</td>
       <td class="diff ${signClass(diff)}">${hasWork(e) || soll ? fmtH(diff, true) : ""}</td>
@@ -510,15 +511,15 @@ function printWeekBlock(monday, month) {
   return `<div class="p-week">
     <h3>KW ${isoWeek(monday)} · ${fmtDate(monday)} – ${fmtDate(addDays(monday, 6))}</h3>
     <table class="week">
-      <thead><tr><th>Tag</th><th>Datum</th><th>Von</th><th>Bis</th><th>Von 2</th><th>Bis 2</th><th>Urlaub</th>
+      <thead><tr><th>Tag</th><th>Datum</th><th>Von</th><th>Bis</th><th>Urlaub</th>
         <th>Soll</th><th>Ist</th><th>Differenz</th><th>Kommentar</th></tr></thead>
       <tbody>${rows}</tbody>
       <tfoot>
-        <tr class="summary"><td colspan="7">Summe Woche</td>
+        <tr class="summary"><td colspan="5">Summe Woche</td>
           <td>Soll ${fmtH(sSoll)}</td><td>Ist ${fmtH(sIst)}</td>
           <td class="${signClass(sDiff)}">${sDiff >= 0 ? "Überstunden" : "Fehlstunden"} ${fmtH(sDiff, true)}</td>
           <td class="note">Wochenstunden ${Number(data.settings.weekly_hours || 0)} h · Mo–Fr · ${fmtH(dailySoll(0))} / Tag</td></tr>
-        <tr class="balance"><td colspan="7">Überstunden-Saldo</td>
+        <tr class="balance"><td colspan="5">Überstunden-Saldo</td>
           <td colspan="2">Übertrag <span class="${signClass(b.prev)}">${fmtH(b.prev, true)}</span></td>
           <td>Saldo <span class="${signClass(b.now)}">${fmtH(b.now, true)}</span></td>
           <td class="corr">${b.corr ? `Korrektur diese Woche ${fmtH(b.corr, true)}` : ""}</td></tr>

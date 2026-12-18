@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Zeiterfassung">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body class="booting">
   <section id="authView" class="auth">
@@ -72,20 +72,21 @@
     <table class="week">
       <thead>
         <tr>
-          <th>Tag</th><th>Datum</th><th>Von</th><th>Bis</th>
-          <th class="b2" title="Zweite Zeitbuchung am selben Tag (optional)">Von 2</th><th class="b2" title="Zweite Zeitbuchung am selben Tag (optional)">Bis 2</th>
+          <th>Tag</th><th>Datum</th>
+          <th title="Obere Zeile: 1. Buchung, untere Zeile: 2. Buchung am selben Tag (optional)">Von</th>
+          <th title="Obere Zeile: 1. Buchung, untere Zeile: 2. Buchung am selben Tag (optional)">Bis</th>
           <th>Urlaub</th><th>Soll</th><th>Ist</th><th>Differenz</th><th>Kommentar</th>
         </tr>
       </thead>
       <tbody id="weekBody"></tbody>
       <tfoot>
         <tr class="summary">
-          <td colspan="7">Summe Woche</td>
+          <td colspan="5">Summe Woche</td>
           <td id="sumSoll"></td><td id="sumIst"></td><td id="sumDiff"></td>
           <td id="sumNote"></td>
         </tr>
         <tr class="balance">
-          <td colspan="7">Überstunden-Saldo</td>
+          <td colspan="5">Überstunden-Saldo</td>
           <td colspan="2" title="Anfangs-Übertrag + alle Vorwochen (ab der Woche des ersten Eintrags) inkl. Korrekturen">Übertrag <span id="balPrev"></span></td>
           <td title="Saldo nach dieser Woche inkl. Korrektur">Saldo <span id="balNow"></span></td>
           <td class="corr">
@@ -167,8 +168,9 @@
     </form>
   </dialog>
 
-  <script src="config.js"></script>
-  <script src="storage.js"></script>
-  <script src="app.js"></script>
+  <!-- ?v=… bei jeder Änderung erhöhen (auch CACHE in sw.js), damit Browser die neuen Dateien laden -->
+  <script src="config.js?v=6"></script>
+  <script src="storage.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
