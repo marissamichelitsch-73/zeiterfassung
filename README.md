@@ -4,7 +4,8 @@ Standardisiertes Zeiterfassungstool zum Aufzeichnen der eigenen Arbeitszeiten ;)
 
 - Wochenansicht mit Soll/Ist, Überstunden-Saldo und Korrekturen
 - Bis zu **zwei Zeitbuchungen pro Tag** (z. B. Vormittag und Nachmittag – die Zeit dazwischen zählt nicht)
-- Gesetzliche Feiertage in Österreich, Urlaubstage
+- Gesetzliche Feiertage in Österreich, weitere Feiertage zum Anhaken, Urlaubstage
+- Notfall-Modus ohne Server: JSON-Sicherung ohne Anmeldung öffnen und lokal weiterarbeiten
 - Druckansicht für Woche und Monat (auch als PDF)
 - Benutzerkonten: jede Person sieht nur ihre eigenen Zeiten
 - Daten in **Supabase** (Postgres), funktioniert auch offline (Synchronisierung beim nächsten Speichern)

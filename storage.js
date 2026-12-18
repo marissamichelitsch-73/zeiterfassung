@@ -33,13 +33,18 @@ const Store = (() => {
   let session = null; // { access_token, refresh_token, expires_at, user: { id, email, name } }
   let user = null;
   let refreshing = null;
+  // Lokaler Modus (ohne Konto/Server, z. B. wenn Supabase nicht erreichbar ist):
+  // Die Daten liegen nur in diesem Browser unter ze.ulocal.*; es wird nichts hochgeladen.
+  const LS_LOCAL = "ze.local";
+  const LOCAL_USER = { id: "local", email: "", name: "Lokal (ohne Server)", local: true };
+  const isLocal = () => !!user && user.local === true;
 
   const key = (name) => `ze.u${user.id}.${name}`;
   function readJSON(k) {
     try { return JSON.parse(localStorage.getItem(k)); } catch { return null; }
   }
   const baseVersion = () => Number(localStorage.getItem(key("version")) || 0);
-  const isPending = () => !!user && localStorage.getItem(key("pending")) === "1";
+  const isPending = () => !!user && !isLocal() && localStorage.getItem(key("pending")) === "1";
   const writeCache = (d) => localStorage.setItem(key("data"), JSON.stringify(d));
   function setSession(s) {
     session = s;
@@ -158,6 +163,10 @@ const Store = (() => {
   // Liefert { user, offline?, error? } – user null bedeutet: Anmeldung nötig.
   async function init() {
     OLD_KEYS.forEach((k) => localStorage.removeItem(k));
+    if (localStorage.getItem(LS_LOCAL) === "1") {
+      user = LOCAL_USER;
+      return { user, local: true };
+    }
     try {
       const fromUrl = await sessionFromUrl();
       if (fromUrl) return fromUrl.error ? { user: null, error: fromUrl.error } : fromUrl;
@@ -193,8 +202,24 @@ const Store = (() => {
     if (r && r.access_token) { setSession(sessionFrom(r)); return { user }; }
     return { confirm: true };
   }
+  // Lokalen Modus mit Daten (z. B. aus einer JSON-Sicherung) starten – ohne Anmeldung.
+  function startLocal(d) {
+    setSession(null);
+    user = LOCAL_USER;
+    localStorage.setItem(LS_LOCAL, "1");
+    d.saved_at = new Date().toISOString();
+    writeCache(d);
+    return user;
+  }
   // Abmelden entfernt auch die lokale Kopie (wichtig auf gemeinsam genutzten Geräten).
+  // Im lokalen Modus: lokalen Modus beenden und die Daten aus diesem Browser löschen.
   async function logout() {
+    if (isLocal()) {
+      ["data", "version", "pending"].forEach((n) => localStorage.removeItem(key(n)));
+      localStorage.removeItem(LS_LOCAL);
+      user = null;
+      return;
+    }
     if (session) {
       try { await request("/auth/v1/logout?scope=local", { method: "POST", token: session.access_token }); }
       catch { /* offline – Token läuft von selbst ab */ }
@@ -247,6 +272,9 @@ const Store = (() => {
   // Liefert { data, info, warn? }. Wirft bei abgelaufener Anmeldung (e.status === 401).
   async function load() {
     const cache = readJSON(key("data"));
+    if (isLocal()) {
+      return { data: cache, info: "Lokaler Modus – Daten nur in diesem Browser, bitte regelmäßig JSON-Sicherung herunterladen", warn: true };
+    }
     let remote;
     try {
       remote = await fetchRemote();
@@ -284,8 +312,9 @@ const Store = (() => {
     if (!user) return { message: "Abgemeldet – bitte neu anmelden", warn: true, relogin: true };
     d.saved_at = new Date().toISOString();
     writeCache(d);
-    localStorage.setItem(key("pending"), "1");
     const time = new Date().toLocaleTimeString("de-AT");
+    if (isLocal()) return { message: `Lokal gespeichert ${time} (ohne Server)` };
+    localStorage.setItem(key("pending"), "1");
     const cacheUser = user;
     try {
       try {
@@ -305,7 +334,7 @@ const Store = (() => {
     }
   }
 
-  const status = () => ({ user, pending: isPending() });
+  const status = () => ({ user, pending: isPending(), local: isLocal() });
 
-  return { init, login, register, logout, changePassword, load, save, status };
+  return { init, login, register, startLocal, logout, changePassword, load, save, status };
 })();

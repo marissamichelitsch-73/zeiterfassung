@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Zeiterfassung">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body class="booting">
   <section id="authView" class="auth">
@@ -33,6 +33,10 @@
       <div id="authError" class="minus" role="alert"></div>
       <button type="submit" class="primary" id="authSubmit">Anmelden</button>
       <a href="#" id="authToggle" class="hint">Noch kein Konto? Registrieren</a>
+      <div class="auth-local">
+        <a href="#" id="authLocal" class="hint">Server nicht erreichbar? JSON-Sicherung ohne Anmeldung öffnen</a>
+        <input type="file" id="authLocalFile" accept="application/json,.json" hidden>
+      </div>
     </form>
   </section>
 
@@ -75,18 +79,18 @@
           <th>Tag</th><th>Datum</th>
           <th title="Obere Zeile: 1. Buchung, untere Zeile: 2. Buchung am selben Tag (optional)">Von</th>
           <th title="Obere Zeile: 1. Buchung, untere Zeile: 2. Buchung am selben Tag (optional)">Bis</th>
-          <th>Urlaub</th><th>Soll</th><th>Ist</th><th>Differenz</th><th>Kommentar</th>
+          <th>Urlaub</th><th title="Anhaken = Tag wird wie ein Feiertag behandelt (Soll = 0). Gesetzliche Feiertage sind automatisch angehakt.">Feiertag</th><th>Soll</th><th>Ist</th><th>Differenz</th><th>Kommentar</th>
         </tr>
       </thead>
       <tbody id="weekBody"></tbody>
       <tfoot>
         <tr class="summary">
-          <td colspan="5">Summe Woche</td>
+          <td colspan="6">Summe Woche</td>
           <td id="sumSoll"></td><td id="sumIst"></td><td id="sumDiff"></td>
           <td id="sumNote"></td>
         </tr>
         <tr class="balance">
-          <td colspan="5">Überstunden-Saldo</td>
+          <td colspan="6">Überstunden-Saldo</td>
           <td colspan="2" title="Anfangs-Übertrag + alle Vorwochen (ab der Woche des ersten Eintrags) inkl. Korrekturen">Übertrag <span id="balPrev"></span></td>
           <td title="Saldo nach dieser Woche inkl. Korrektur">Saldo <span id="balNow"></span></td>
           <td class="corr">
@@ -122,7 +126,7 @@
       <table class="std">
         <thead><tr><th>Arbeitstag</th><th>Tag</th><th>Soll</th><th>Von</th><th>Bis</th><th>Stunden</th></tr></thead>
         <tbody id="dlgStdBody"></tbody>
-        <tfoot><tr><td colspan="5">Summe Standardzeiten</td><td id="dlgStdSum"></td></tr></tfoot>
+        <tfoot><tr><td colspan="6">Summe Standardzeiten</td><td id="dlgStdSum"></td></tr></tfoot>
       </table>
       <div class="dlg-row">
         <label>Anfangs-Übertrag Überstunden (h)
@@ -145,7 +149,7 @@
       <p>Angemeldet als <b id="accName"></b> <span class="hint" id="accEmail"></span></p>
       <p class="hint" id="accSync"></p>
 
-      <fieldset class="st-od">
+      <fieldset class="st-od online-only">
         <legend>Passwort ändern</legend>
         <div class="dlg-row">
           <label>Aktuelles Passwort <input type="password" id="pwOld" autocomplete="current-password"></label>
@@ -169,8 +173,8 @@
   </dialog>
 
   <!-- ?v=… bei jeder Änderung erhöhen (auch CACHE in sw.js), damit Browser die neuen Dateien laden -->
-  <script src="config.js?v=6"></script>
-  <script src="storage.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="config.js?v=7"></script>
+  <script src="storage.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

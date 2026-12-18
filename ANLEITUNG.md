@@ -63,5 +63,20 @@ Der Knopf **💾 JSON-Sicherung** lädt alle eigenen Daten als Datei herunter
 wieder einspielen. Supabase sichert die Datenbank zusätzlich selbst (kostenloser Plan: tägliche
 Sicherungen der letzten Tage).
 
+## Notfall: Server (Supabase) nicht erreichbar
+
+1. Auf der Anmeldeseite **„Server nicht erreichbar? JSON-Sicherung ohne Anmeldung öffnen“** klicken und die
+   letzte Sicherungsdatei wählen.
+2. Die App läuft dann im **lokalen Modus** (Knopf **💻 Lokaler Modus**): alles funktioniert wie gewohnt, die
+   Daten werden aber nur in diesem Browser gespeichert. Bitte regelmäßig **💾 JSON-Sicherung** drücken.
+3. Wenn der Server wieder geht: **💻 Lokaler Modus → Lokalen Modus beenden** (lädt automatisch eine
+   Sicherung herunter), anmelden und **👤 → JSON importieren** → **Speichern**.
+
+## Feiertage
+
+Gesetzliche Feiertage in Österreich sind automatisch eingetragen. Weitere freie Tage (z. B. 24./31.12.,
+Landesfeiertag) in der Spalte **Feiertag** anhaken – der Tag zählt dann mit Soll = 0. Arbeitszeit an einem
+Feiertag zählt als Überstunden.
+
 Hinweis zum kostenlosen Plan: Ein Supabase-Projekt, das 7 Tage lang gar nicht benutzt wurde, wird
 pausiert und muss dann im Supabase-Dashboard mit einem Klick wieder gestartet werden.

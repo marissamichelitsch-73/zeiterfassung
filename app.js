@@ -48,7 +48,11 @@ const WORK_DAYS = 5; // Sollstunden immer auf Mo–Fr verteilt
 function dailySoll(dow) {
   return dow >= 0 && dow < WORK_DAYS ? Number(data.settings.weekly_hours || 0) / WORK_DAYS : 0;
 }
-function sollFor(dateStr, dow) { return holidays[dateStr] ? 0 : dailySoll(dow); }
+// Feiertag: gesetzlicher Feiertag oder vom Benutzer angehakt (entry.holiday) – Soll = 0
+function isHoliday(dateStr) {
+  return !!(holidays[dateStr] || (data.entries[dateStr] && data.entries[dateStr].holiday));
+}
+function sollFor(dateStr, dow) { return isHoliday(dateStr) ? 0 : dailySoll(dow); }
 // Dauer eines Zeitraums in Stunden (0, wenn unvollständig)
 function spanHours(from, to) {
   if (!from || !to) return 0;
@@ -229,10 +233,11 @@ async function render() {
     const key = iso(d);
     const entry = data.entries[key] || {};
     const hol = holidays[key];
+    const manualHol = !hol && !!entry.holiday;
     const vac = !!entry.vacation;
-    const vacAllowed = vac || (!hol && dailySoll(dow) > 0);
+    const vacAllowed = vac || (!hol && !manualHol && dailySoll(dow) > 0);
     const tr = document.createElement("tr");
-    tr.className = hol ? "holiday" : dow >= 5 ? "weekend" : "workday";
+    tr.className = hol || manualHol ? "holiday" : dow >= 5 ? "weekend" : "workday";
     if (vac) tr.classList.add("vacation");
     if (key === todayStr) tr.classList.add("today");
     tr.dataset.date = key;
@@ -247,6 +252,8 @@ async function render() {
         <input type="time" class="b2" data-f="to2" value="${esc(entry.to2)}" ${vac ? "disabled" : ""} title="2. Buchung: Bis"></td>
       <td class="vac"><input type="checkbox" data-f="vacation" ${vac ? "checked" : ""} ${vacAllowed ? "" : "disabled"}
           title="${vacAllowed ? "Urlaubstag (zählt mit Tages-Sollarbeitszeit)" : "An Feiertagen / arbeitsfreien Tagen nicht möglich"}"></td>
+      <td class="vac hol"><input type="checkbox" data-f="holiday" ${hol || manualHol ? "checked" : ""} ${hol ? "disabled" : ""}
+          title="${hol ? `Gesetzlicher Feiertag: ${esc(hol)}` : "Als Feiertag behandeln (Soll = 0)"}"></td>
       <td class="soll"></td><td class="ist"></td><td class="diff"></td>
       <td class="comment"><input type="text" data-f="comment" placeholder="Kommentar…"></td>`;
     tr.querySelector('[data-f="comment"]').value = entry.comment || "";
@@ -319,15 +326,25 @@ function onTableInput(ev) {
       entry.from = "";
       entry.to = "";
     }
+  } else if (f === "holiday") {
+    if (input.checked) {
+      entry.holiday = true;
+      if (entry.vacation) { // Urlaub an einem Feiertag gibt es nicht – automatisch eingetragene Urlaubszeiten entfernen
+        delete entry.vacation;
+        entry.from = ""; entry.to = "";
+      }
+    } else {
+      delete entry.holiday;
+    }
   } else {
     entry[f] = input.value;
     if ((f === "from2" || f === "to2") && !entry.from2 && !entry.to2) { delete entry.from2; delete entry.to2; }
   }
-  if (!hasTimes(entry) && !entry.comment && !entry.vacation) {
+  if (!hasTimes(entry) && !entry.comment && !entry.vacation && !entry.holiday) {
     delete data.entries[key];
   }
   markDirty();
-  if (f === "vacation") render(); else recalc();
+  if (f === "vacation" || f === "holiday") render(); else recalc();
 }
 
 // Standardtagesarbeitszeit: hinterlegte Standardzeit des Wochentags, sonst Beginn + Tages-Soll
@@ -343,7 +360,7 @@ function applyStandardToWeek() {
   for (let dow = 0; dow < 7; dow++) {
     const key = iso(addDays(weekStart, dow));
     const std = data.settings.standard[dow];
-    if (holidays[key] || !std || !std.from || !std.to) continue;
+    if (isHoliday(key) || !std || !std.from || !std.to) continue;
     const entry = data.entries[key] || (data.entries[key] = {});
     if (hasTimes(entry)) continue; // vorhandene Einträge nicht überschreiben
     entry.from = std.from; entry.to = std.to;
@@ -357,7 +374,7 @@ function applyStandardToWeek() {
 function clearWeek() {
   const keys = [...Array(7)].map((_, i) => iso(addDays(weekStart, i))).filter((k) => data.entries[k]);
   if (!keys.length) { setStatus("Diese Woche enthält keine Einträge"); return; }
-  if (!confirm(`Alle Zeiten und Kommentare der KW ${isoWeek(weekStart)} löschen?`)) return;
+  if (!confirm(`Alle Einträge der KW ${isoWeek(weekStart)} löschen (Zeiten, Urlaub, angehakte Feiertage, Kommentare)?`)) return;
   keys.forEach((k) => delete data.entries[k]);
   markDirty();
   render();
@@ -492,9 +509,10 @@ function printWeekBlock(monday, month) {
     const d = addDays(monday, dow), key = iso(d);
     const e = data.entries[key] || {};
     const hol = holidays[key];
+    const anyHol = isHoliday(key);
     const soll = sollFor(key, dow), ist = istForDay(key, dow), diff = ist - soll;
     sSoll += soll; sIst += ist;
-    let cls = hol ? "holiday" : dow >= 5 ? "weekend" : "workday";
+    let cls = anyHol ? "holiday" : dow >= 5 ? "weekend" : "workday";
     if (e.vacation) cls += " vacation";
     if (month != null && d.getMonth() !== month) cls += " outside";
     rows += `<tr class="${cls}">
@@ -503,6 +521,7 @@ function printWeekBlock(monday, month) {
       <td>${esc(e.from)}${e.from2 || e.to2 ? `<br>${esc(e.from2)}` : ""}</td>
       <td>${esc(e.to)}${e.from2 || e.to2 ? `<br>${esc(e.to2)}` : ""}</td>
       <td>${e.vacation ? "&#10003;" : ""}</td>
+      <td>${anyHol ? "&#10003;" : ""}</td>
       <td>${fmtH(soll)}</td><td>${hasWork(e) ? fmtH(ist) : ""}</td>
       <td class="diff ${signClass(diff)}">${hasWork(e) || soll ? fmtH(diff, true) : ""}</td>
       <td class="p-comment">${esc(e.comment)}</td></tr>`;
@@ -511,15 +530,15 @@ function printWeekBlock(monday, month) {
   return `<div class="p-week">
     <h3>KW ${isoWeek(monday)} · ${fmtDate(monday)} – ${fmtDate(addDays(monday, 6))}</h3>
     <table class="week">
-      <thead><tr><th>Tag</th><th>Datum</th><th>Von</th><th>Bis</th><th>Urlaub</th>
+      <thead><tr><th>Tag</th><th>Datum</th><th>Von</th><th>Bis</th><th>Urlaub</th><th>Feiertag</th>
         <th>Soll</th><th>Ist</th><th>Differenz</th><th>Kommentar</th></tr></thead>
       <tbody>${rows}</tbody>
       <tfoot>
-        <tr class="summary"><td colspan="5">Summe Woche</td>
+        <tr class="summary"><td colspan="6">Summe Woche</td>
           <td>Soll ${fmtH(sSoll)}</td><td>Ist ${fmtH(sIst)}</td>
           <td class="${signClass(sDiff)}">${sDiff >= 0 ? "Überstunden" : "Fehlstunden"} ${fmtH(sDiff, true)}</td>
           <td class="note">Wochenstunden ${Number(data.settings.weekly_hours || 0)} h · Mo–Fr · ${fmtH(dailySoll(0))} / Tag</td></tr>
-        <tr class="balance"><td colspan="5">Überstunden-Saldo</td>
+        <tr class="balance"><td colspan="6">Überstunden-Saldo</td>
           <td colspan="2">Übertrag <span class="${signClass(b.prev)}">${fmtH(b.prev, true)}</span></td>
           <td>Saldo <span class="${signClass(b.now)}">${fmtH(b.now, true)}</span></td>
           <td class="corr">${b.corr ? `Korrektur diese Woche ${fmtH(b.corr, true)}` : ""}</td></tr>
@@ -560,7 +579,8 @@ async function printView(mode) {
       <td class="${signClass(diff)}">${diff >= 0 ? "Überstunden" : "Fehlstunden"} ${fmtH(diff, true)}</td></tr></table>`;
   }
 
-  const who = Store.status().user;
+  const st = Store.status();
+  const who = st.local ? null : st.user;
   $("printArea").innerHTML = `
     <div class="p-toolbar">
       <button type="button" class="primary" id="pDoPrint">Drucken</button>
@@ -628,13 +648,16 @@ async function submitAuth(ev) {
     $("authCode").value = "";
     await startApp();
   } catch (e) {
-    $("authError").textContent = e.offline ? "Keine Verbindung zum Server – bitte Internetverbindung prüfen." : e.message;
+    const serverDown = e.offline || !e.status || e.status >= 500;
+    $("authError").textContent = (e.offline ? "Keine Verbindung zum Server – bitte Internetverbindung prüfen." : e.message) +
+      (serverDown ? " Falls der Server länger nicht erreichbar ist, kannst du unten deine JSON-Sicherung ohne Anmeldung öffnen." : "");
   } finally {
     $("authSubmit").disabled = false;
   }
 }
 async function startApp() {
   document.body.classList.remove("logged-out");
+  document.body.classList.toggle("local-mode", Store.status().local);
   weekStart = mondayOf(new Date());
   setStatus("Lade…");
   const res = await loadData();
@@ -650,6 +673,11 @@ async function startApp() {
 function updateAccountLabel() {
   const s = Store.status();
   if (!s.user) return;
+  if (s.local) {
+    $("accountBtn").textContent = "💻 Lokaler Modus";
+    $("accountBtn").title = "Ohne Server: Daten liegen nur in diesem Browser";
+    return;
+  }
   $("accountBtn").textContent = "👤 " + (s.user.name || s.user.email) + (s.pending ? " ⟳" : "");
   $("accountBtn").title = s.pending
     ? "Änderungen sind noch nicht auf dem Server – werden beim nächsten Speichern übertragen"
@@ -657,11 +685,15 @@ function updateAccountLabel() {
 }
 function openAccount() {
   const s = Store.status();
-  $("accName").textContent = s.user.name || s.user.email;
-  $("accEmail").textContent = s.user.name ? s.user.email : "";
-  $("accSync").textContent = s.pending
-    ? "⟳ Es gibt Änderungen, die noch nicht auf dem Server gespeichert sind."
-    : "✓ Alle gespeicherten Daten liegen auf dem Server.";
+  $("accName").textContent = s.local ? "Lokaler Modus (ohne Anmeldung)" : s.user.name || s.user.email;
+  $("accEmail").textContent = !s.local && s.user.name ? s.user.email : "";
+  $("accSync").textContent = s.local
+    ? "Die Daten liegen nur in diesem Browser. Wenn der Server wieder erreichbar ist: JSON-Sicherung herunterladen, " +
+      "„Lokalen Modus beenden“, anmelden und die Sicherung mit „JSON importieren“ übernehmen."
+    : s.pending
+      ? "⟳ Es gibt Änderungen, die noch nicht auf dem Server gespeichert sind."
+      : "✓ Alle gespeicherten Daten liegen auf dem Server.";
+  $("accLogout").textContent = s.local ? "Lokalen Modus beenden" : "Abmelden";
   $("pwOld").value = ""; $("pwNew").value = "";
   $("pwMsg").textContent = "";
   $("accountDlg").showModal();
@@ -681,6 +713,18 @@ async function changePassword() {
 }
 async function logout() {
   if (dirty) await saveData();
+  if (Store.status().local) {
+    if (!confirm("Lokalen Modus beenden?\n\nZuerst wird automatisch eine JSON-Sicherung mit dem aktuellen Stand heruntergeladen, " +
+        "danach werden die Daten aus diesem Browser gelöscht. Nach dem Anmelden kannst du die Sicherung mit „JSON importieren“ übernehmen.")) return;
+    exportJson();
+    $("accountDlg").close();
+    await Store.logout();
+    data = null;
+    dirty = false;
+    document.body.classList.remove("local-mode");
+    showLogin("Lokaler Modus beendet – die Sicherung wurde heruntergeladen.");
+    return;
+  }
   if (Store.status().pending &&
       !confirm("Es gibt Änderungen, die noch nicht auf dem Server gespeichert sind (keine Verbindung?).\n\nTrotzdem abmelden? Diese Änderungen gehen dabei verloren.")) return;
   $("accountDlg").close();
@@ -715,26 +759,59 @@ function updateBackupHint() {
     ? `Letzte Sicherung auf diesem Gerät: ${fmtDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
     : "Auf diesem Gerät wurde noch keine Sicherung heruntergeladen.";
 }
-function importJson(file) {
+// Liest eine JSON-Sicherung ein; liefert die Daten oder wirft einen Fehler mit verständlicher Meldung.
+function readBackupFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const d = JSON.parse(reader.result);
+        if (!d || typeof d !== "object" || !d.settings || !d.entries) throw new Error("keine Zeiterfassungs-Datei");
+        delete d.exported_at;
+        resolve(d);
+      } catch (e) {
+        reject(new Error(e instanceof SyntaxError ? "Datei ist keine gültige JSON-Datei" : e.message));
+      }
+    };
+    reader.onerror = () => reject(new Error("Datei konnte nicht gelesen werden"));
+    reader.readAsText(file);
+  });
+}
+async function importJson(file) {
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = async () => {
-    try {
-      const d = JSON.parse(reader.result);
-      if (!d || !d.settings || !d.entries) throw new Error("keine Zeiterfassungs-Datei");
-      if (!confirm("Aktuelle Daten durch die importierte Datei ersetzen?")) return;
-      data = normalizeData(d);
-      showPhoto(); await render(); markDirty();
-      setStatus("Importiert – bitte speichern", true);
-    } catch (e) { alert("Import fehlgeschlagen: " + e.message); }
-  };
-  reader.readAsText(file);
+  try {
+    const d = await readBackupFile(file);
+    if (!confirm("Aktuelle Daten durch die importierte Datei ersetzen?")) return;
+    data = normalizeData(d);
+    showPhoto(); await render(); markDirty();
+    setStatus("Importiert – bitte speichern", true);
+  } catch (e) { alert("Import fehlgeschlagen: " + e.message); }
+}
+// Notfall ohne Server: JSON-Sicherung im lokalen Modus öffnen (ohne Anmeldung, Daten nur in diesem Browser)
+async function openLocalBackup(file) {
+  if (!file) return;
+  try {
+    const d = await readBackupFile(file);
+    const saved = d.saved_at ? new Date(d.saved_at) : null;
+    if (!confirm(
+      "Sicherung ohne Anmeldung öffnen (lokaler Modus)?\n\n" +
+      (saved && !isNaN(saved) ? `Stand der Sicherung: ${fmtDate(saved)} ${pad(saved.getHours())}:${pad(saved.getMinutes())}\n\n` : "") +
+      "• Die Daten werden nur in diesem Browser gespeichert, nicht auf dem Server.\n" +
+      "• Bitte regelmäßig mit „💾 JSON-Sicherung“ eine neue Sicherung herunterladen.\n" +
+      "• Wenn der Server wieder geht: 👤 → „Lokalen Modus beenden“, anmelden und die Sicherung importieren.")) return;
+    Store.startLocal(normalizeData(d));
+    await startApp();
+  } catch (e) {
+    $("authError").textContent = "Sicherung konnte nicht geöffnet werden: " + e.message;
+  }
 }
 
 /* ---------- Init ---------- */
 async function init() {
   $("authForm").addEventListener("submit", submitAuth);
   $("authToggle").onclick = (e) => { e.preventDefault(); setAuthMode(!authRegister); };
+  $("authLocal").onclick = (e) => { e.preventDefault(); $("authLocalFile").click(); };
+  $("authLocalFile").onchange = (e) => { openLocalBackup(e.target.files[0]); e.target.value = ""; };
 
   $("accountBtn").onclick = openAccount;
   $("pwSave").onclick = changePassword;

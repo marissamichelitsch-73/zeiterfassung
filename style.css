@@ -76,6 +76,10 @@ body.logged-out #authView { display: flex; }
 .auth-card input { width: 100%; padding: .45rem .55rem; }
 .auth-card button { padding: .5rem .8rem; }
 .auth-card a { text-align: center; }
+.auth-local { border-top: 1px solid var(--border); padding-top: .6rem; text-align: center; font-size: .85rem; }
+.auth-local a { display: block; }
+body.local-mode #accountBtn { background: #fff8c5; }
+body.local-mode .online-only { display: none; }
 .auth:not(.register) .reg-only { display: none; }
 #authError:empty { display: none; }
 
@@ -229,16 +233,18 @@ dialog form { overflow-x: auto; }
 
   #weekBody td:nth-child(1) { grid-column: 1 / 4; font-weight: 700; }
   #weekBody td:nth-child(2) { grid-column: 4 / 7; text-align: right; color: #57606a; }
-  /* Von / Bis (je zwei Zeilen untereinander), Urlaub daneben */
-  #weekBody td:nth-child(3) { grid-column: 1 / 3; }
-  #weekBody td:nth-child(4) { grid-column: 3 / 5; }
+  /* Von / Bis (je zwei Zeilen untereinander), daneben Urlaub und Feiertag untereinander */
+  #weekBody td:nth-child(3) { grid-column: 1 / 3; grid-row: span 2; }
+  #weekBody td:nth-child(4) { grid-column: 3 / 5; grid-row: span 2; }
   #weekBody td:nth-child(5) { grid-column: 5 / 7; }
+  #weekBody td:nth-child(6) { grid-column: 5 / 7; }
   #weekBody td.times input { width: 100%; }
   #weekBody td:nth-child(5)::before { content: "Urlaub "; }
-  #weekBody td:nth-child(6), #weekBody td:nth-child(7), #weekBody td:nth-child(8) { grid-column: span 2; font-size: .9rem; }
-  #weekBody td:nth-child(6)::before { content: "Soll "; color: #57606a; }
-  #weekBody td:nth-child(7)::before { content: "Ist "; color: #57606a; }
-  #weekBody td:nth-child(8)::before { content: "Diff "; color: #57606a; }
+  #weekBody td:nth-child(6)::before { content: "Feiertag "; }
+  #weekBody td:nth-child(7), #weekBody td:nth-child(8), #weekBody td:nth-child(9) { grid-column: span 2; font-size: .9rem; }
+  #weekBody td:nth-child(7)::before { content: "Soll "; color: #57606a; }
+  #weekBody td:nth-child(8)::before { content: "Ist "; color: #57606a; }
+  #weekBody td:nth-child(9)::before { content: "Diff "; color: #57606a; }
   #weekBody td.comment { grid-column: 1 / -1; width: auto; }
 
   main table.week tr.summary, main table.week tr.balance { border-top: 2px solid #343a40; }
